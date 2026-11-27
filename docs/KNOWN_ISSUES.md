@@ -197,6 +197,38 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   attempts when other devices are also silent, or probe the next device while
   waiting for a reply.
 
+### KI-30: Device control keeps the old ON/OFF state after a power command
+
+- Found: 2026-11-27 on the bench (alarm test, KI-17/KI-23).
+- Where: `Application/Library/command_handlers.c` handleControlPower(),
+  `Application/Core/Src/main.c` Main_SetMotorPower().
+- Problem: the CMD_CONTROL_POWER reply (PayloadCommonResponse_t, result only)
+  is only counted as link activity; `motorsData[].pwrState` is not changed.
+  The state is updated only by CMD_GET_STATUS, which comes from the
+  slave auto status (0 = off after pairing, KI-10 defaults) or a link probe
+  after LOST (180 s) of silence. Alarm repeats and history messages keep the
+  link "alive", so no probe is sent either.
+- Effect: OFF LONG on the remote switched the bench slave off (slave
+  STATUS PWR=2, history OFF source remote, ALARM_CLEARED received), but the
+  remote still showed ON (TIMER PWR=1) for minutes. ON is not shown either
+  until the next status.
+- Fix options: remember the requested state of the power request (node,
+  module, transaction) and apply it when the matching reply has result 1;
+  and/or request a status sync of that device after the reply.
+
+### KI-31: Remote restarted once during an alarm (cause unknown)
+
+- Found: 2026-11-27 on the bench, firmware CRC 65850F42 (KI-17 + KI-22).
+- Seen: uptime (LINK NOW) shows a restart about 18 s after a low-current
+  alarm opened the alarm screen, near the slave's first 15 s repeat. The
+  remote was on USB power (no STOP). Not reproduced: 50 s of repeats,
+  acknowledge with CENTER and OFF afterwards did not restart it.
+- Notes: HardFault/Error_Handler loop forever (no reset), there is no
+  watchdog; the only software resets are STOP clock recovery (not used on
+  USB power) and the USB BOOTLOADER command. A reset-cause readout
+  (RCC->CSR at boot, shown in DIAG) would tell a pin/power reset from a
+  software one next time.
+
 ## Fixed
 
 ### KI-23: Slave (lora_device) changes needed for alarms
