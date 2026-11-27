@@ -229,7 +229,7 @@ class AlarmTests(h.FirmwareHarness):
         self.acknowledge()
         self.assertEqual(self.on_screen(), self.screen("deviceControlScreen"))
         self.assertEqual((self.get(self.system + 60), self.get(self.system + 61)), (1, 0))
-        self.assertIn(OFF, self.buzzer)                               # "No link" there: test_ui_consistency
+        self.assertIn(OFF, self.buzzer)                               # "!Error" there: test_ui_consistency
 
     def test_link_back_before_ok_marks_it_and_stops_the_buzzer(self):
         self.link_lost(1)

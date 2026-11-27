@@ -19,7 +19,7 @@
  * A lost link of a visible device is queued the same way, as a device-level
  * entry (module ALARM_MODULE_LINK): same screen, buzzer and acknowledgement;
  * when the link returns first the entry is marked cleared ("LINK BACK").
- * After the acknowledgement device control shows "No link" until it returns.
+ * After the acknowledgement device control shows "!Error" until it returns.
  *
  * @defgroup alarm Alarm monitor
  * @{

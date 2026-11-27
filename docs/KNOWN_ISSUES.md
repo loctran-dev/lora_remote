@@ -522,7 +522,7 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   "Since:" remote time, continuous buzzer, CENTER acknowledges, editors and
   pairing are not replaced, a hidden device raises nothing. A link that
   returns first marks the entry "LINK BACK" and stops the buzzer. After OK,
-  device control shows "No link" (red) in the RSSI box until a status
+  device control shows "!Error" in the RSSI box, as before, until a status
   arrives; any packet from a lost device asks for its status at once.
 - Defaults: auto status 15 s for a new pairing and for invalid link
   settings (LINK_DEFAULT_AUTO_STATUS_SECONDS, slave AUTO_STATUS_DEFAULT_SECONDS
@@ -533,7 +533,7 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   RESET=<RCC_CSR flags of this boot> (see KI-31).
 - Tested in test_alarm, test_link_monitor, test_ui_consistency, test_pairing;
   bench: slave in configuration mode -> alarm screen after the probes, OK ->
-  CONTROL with "No link", slave back -> link and status restored.
+  CONTROL with "!Error", slave back -> link and status restored.
 
 ### KI-3: Firmware upgrade wipes all pairings and settings
 

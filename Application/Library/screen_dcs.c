@@ -232,12 +232,12 @@ static void render(void)
     UG_TextboxSetText(&window_1, TXB_ID_7, currentCText);
     countdownUpdate(&device, &module);
 
-    /* RSSI, coloured by signal level; "No link" until the device answers again
+    /* RSSI, coloured by signal level; "!Error" until the device answers again
        (the loss itself is reported on the alarm screen). */
     if (device.linkLost == TRUE)
     {
-        strcpy(rssiText, "No link");
-        rssiColor = C_WHITE;
+        sprintf(rssiText, "!Error  ");
+        rssiColor = C_RED;
     }
     else
     {
@@ -251,8 +251,7 @@ static void render(void)
     UG_TextboxSetForeColor(&window_1, TXB_ID_10, rssiColor);
     UG_TextboxSetText(&window_1, TXB_ID_10, rssiText);
 
-    UG_TextboxSetBackColor(&window_1, TXB_ID_10,
-        (lockNoticeActive || device.linkLost == TRUE) ? C_RED : C_DARK_SLATE_BLUE);
+    UG_TextboxSetBackColor(&window_1, TXB_ID_10, lockNoticeActive ? C_RED : C_DARK_SLATE_BLUE);
     if (lockNoticeActive)
     {
         UG_TextboxSetForeColor(&window_1, TXB_ID_10, C_WHITE);
