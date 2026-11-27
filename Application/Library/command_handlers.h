@@ -28,6 +28,7 @@ typedef struct
 extern const CmdMapping_t cmdTable[10];
 
 uint8_t CmdHandler_SendCurrentModuleConfig(void);
+void CmdHandler_TrackPowerRequest(const LoraPackage_t *packet, uint8_t module, uint8_t power);
 
 #endif
 /** @} */

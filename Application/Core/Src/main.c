@@ -968,6 +968,8 @@ void Main_SetMotorPower(uint8_t motorPower)
     Schedule_CancelForMotor(storageData.devices[systemInfo.curDevice].nodeId, systemInfo.curModule);
     LoraPackage_t packageOut = Comm_CreateReqControlPower(systemInfo.netId, storageData.devices[systemInfo.curDevice].nodeId,
       systemInfo.curModule, motorPower);
+    /* Track before queueing: the reply can arrive before osMessageQueuePut() returns. */
+    CmdHandler_TrackPowerRequest(&packageOut, systemInfo.curModule, motorPower);
     osMessageQueuePut(txMsgQueueHandle, &packageOut, 0, pdMS_TO_TICKS(100));
   }
 }

@@ -35,6 +35,16 @@ static void applyMotorStatus(uint8_t devNo, const LoraPackage_t *packet, const P
     uint32_t localTime);
 static uint8_t sendModuleConfig(uint8_t devNo, uint8_t module);
 
+/* Last CMD_CONTROL_POWER request; its reply only says accepted, not for which state (KI-30). */
+static struct
+{
+    uint16_t transaction;
+    uint8_t node;
+    uint8_t module;
+    uint8_t power;
+    uint8_t pending;
+} powerRequest;
+
 /* Command dispatch table. Keep this order aligned with implementations below. */
 const CmdMapping_t cmdTable[] = {
     {CMD_HISTORY, handleHistory},
@@ -230,8 +240,43 @@ static void handleControlPower(LoraPackage_t fwPackage)
             devicesInfo[devNo].lastRxTick = xTaskGetTickCount();
             devicesInfo[devNo].lastRxTime = systemInfo.currentTime;
             devicesInfo[devNo].rssi = LoRa_getRSSI(&sLoRaCtrl);
+            /* KI-30: show the accepted state now, then read the real one (currents, a
+               slave that accepts but cannot switch that module). The slave answers
+               moduleIndex 0, so the module comes from the tracked request. */
+            if (powerRequest.pending && fwPackage.transactionID == powerRequest.transaction &&
+                fwPackage.nodeId == powerRequest.node)
+            {
+                powerRequest.pending = 0;
+                if (payloadResponse.result == 1)
+                {
+                    MotorData_t *motor = Main_MotorState(devNo, powerRequest.module);
+
+                    if (motor)
+                    {
+                        motor->pwrState = (Motor_PowerState_e)powerRequest.power;
+                    }
+                }
+                Link_RequestDeviceStatus(devNo);
+            }
         }
     }
+}
+
+/**
+ * @brief  Remember a CMD_CONTROL_POWER request so its reply can update the motor.
+ * @param  packet  The request, before it is queued.
+ * @param  module  Module index the request is for.
+ * @param  power   Requested Motor_PowerState_e.
+ * @note   One request at a time is tracked; a newer one replaces it.
+ */
+void CmdHandler_TrackPowerRequest(const LoraPackage_t *packet, uint8_t module, uint8_t power)
+{
+    powerRequest.pending = 0;
+    powerRequest.transaction = packet->transactionID;
+    powerRequest.node = packet->nodeId;
+    powerRequest.module = module;
+    powerRequest.power = power;
+    powerRequest.pending = 1;
 }
 
 static void handleSetSchedule(LoraPackage_t fwPackage)

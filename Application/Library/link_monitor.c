@@ -27,6 +27,9 @@ static uint8_t scanRequested;
 static uint8_t nextDevice;
 static uint32_t syncPending;
 static uint8_t syncReply;
+/* Set by Link_RequestDeviceStatus() (any task), merged into syncPending by Link_Tick();
+   one byte per device so no read-modify-write is shared between tasks. */
+static volatile uint8_t statusRequested[MAXIMUM_DEVICE];
 static volatile uint8_t syncRequested;
 
 static uint8_t extensionChecksum(void);
@@ -219,6 +222,19 @@ void Link_RequestStatusSync(void)
 }
 
 /**
+ * @brief  Ask the next Link_Tick() to read the status of one device (KI-30).
+ * @param  id  Device index in devicesInfo.
+ * @note   Safe from any task; used after a power command was accepted.
+ */
+void Link_RequestDeviceStatus(uint8_t id)
+{
+    if (id < MAXIMUM_DEVICE)
+    {
+        statusRequested[id] = 1;
+    }
+}
+
+/**
  * @brief  Mark the status sync reply of the device being probed as received.
  * @param  id           Device index in devicesInfo.
  * @param  transaction  Transaction id of the reply; must match the probe.
@@ -331,6 +347,14 @@ void Link_Tick(void)
     if (syncRequested)
     {
         beginStatusSync();
+    }
+    for (id = 0; id < MAXIMUM_DEVICE; id++)
+    {
+        if (statusRequested[id])
+        {
+            statusRequested[id] = 0;
+            syncPending |= 1u << id;
+        }
     }
 
     /* Reset link state of devices that were re-paired or deleted. */

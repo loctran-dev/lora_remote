@@ -70,6 +70,7 @@ void Link_ClockRebase(uint32_t rtcSecond);
 void Link_RequestScan(void);
 uint8_t Link_IsBusy(void);
 void Link_RequestStatusSync(void);
+void Link_RequestDeviceStatus(uint8_t id);
 
 /* Received packets */
 

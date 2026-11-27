@@ -199,6 +199,20 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
 
 ### KI-30: Device control keeps the old ON/OFF state after a power command
 
+- Fixed: 2026-11-27, commit "fix: show the motor state after a power command (KI-30)".
+- How: Main_SetMotorPower() records the request (CmdHandler_TrackPowerRequest:
+  node, module, transaction, state) before queueing it. A reply with the
+  same transaction and node sets that motor's pwrState when result is 1
+  (the slave answers moduleIndex 0, so the module comes from the request),
+  and in every case asks Link_RequestDeviceStatus() for a status probe of
+  that device, which confirms the real state and the currents. The request
+  flag is one byte per device, merged into syncPending by Link_Tick(), so the
+  RX task and systemTask share no read-modify-write.
+- Bench: ON/OFF shown on the remote 0.3-0.4 s after the long press; the
+  status probe after OFF needed its second try (the slave is sending its
+  reply, history and ALARM_CLEARED at that moment) and arrived within 5 s.
+  Tested in test_status_protocol (accepted, refused, unrelated, duplicate
+  replies; probe sent).
 - Found: 2026-11-27 on the bench (alarm test, KI-17/KI-23).
 - Where: `Application/Library/command_handlers.c` handleControlPower(),
   `Application/Core/Src/main.c` Main_SetMotorPower().
@@ -215,21 +229,6 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
 - Fix options: remember the requested state of the power request (node,
   module, transaction) and apply it when the matching reply has result 1;
   and/or request a status sync of that device after the reply.
-
-### KI-31: Remote restarted once during an alarm (cause unknown)
-
-- Found: 2026-11-27 on the bench, firmware CRC 65850F42 (KI-17 + KI-22).
-- Seen: uptime (LINK NOW) shows a restart about 18 s after a low-current
-  alarm opened the alarm screen, near the slave's first 15 s repeat. The
-  remote was on USB power (no STOP). Not reproduced: 50 s of repeats,
-  acknowledge with CENTER and OFF afterwards did not restart it.
-- Notes: HardFault/Error_Handler loop forever (no reset), there is no
-  watchdog; the only software resets are STOP clock recovery (not used on
-  USB power) and the USB BOOTLOADER command. A reset-cause readout
-  (RCC->CSR at boot, shown in DIAG) would tell a pin/power reset from a
-  software one next time.
-
-## Fixed
 
 ### KI-23: Slave (lora_device) changes needed for alarms
 
@@ -490,6 +489,23 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   Covered by tools/test_status_protocol.py.
 
 ## Closed (not fixed)
+
+### KI-31: Remote restarted once during an alarm (cause unknown)
+
+- Closed 2026-11-27: not a firmware fault; the user touched the remote, which
+  restarted it. Kept for the reset-cause idea below.
+- Found: 2026-11-27 on the bench, firmware CRC 65850F42 (KI-17 + KI-22).
+- Seen: uptime (LINK NOW) shows a restart about 18 s after a low-current
+  alarm opened the alarm screen, near the slave's first 15 s repeat. The
+  remote was on USB power (no STOP). Not reproduced: 50 s of repeats,
+  acknowledge with CENTER and OFF afterwards did not restart it.
+- Notes: HardFault/Error_Handler loop forever (no reset), there is no
+  watchdog; the only software resets are STOP clock recovery (not used on
+  USB power) and the USB BOOTLOADER command. A reset-cause readout
+  (RCC->CSR at boot, shown in DIAG) would tell a pin/power reset from a
+  software one next time.
+
+## Fixed
 
 ### KI-3: Firmware upgrade wipes all pairings and settings
 

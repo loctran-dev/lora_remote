@@ -152,5 +152,48 @@ class StatusProtocolTests(h.FirmwareHarness):
         self.assertEqual(self.schedule_state(1), 0)
 
 
+    # Power replies (KI-30) -------------------------------------------------
+    def send_power(self, module, power):
+        """Main_SetMotorPower() on the selected device; returns the transaction it sent."""
+        self.select(0, module)
+        self.packets.clear()
+        self.call("Main_SetMotorPower", power, count=50000)
+        self.assertEqual(self.packets[-1][8], CMD_CONTROL_POWER)
+        return struct.unpack("<H", self.packets[-1][6:8])[0]
+
+    def power_reply(self, transaction, result=1):
+        self.deliver("handleControlPower", CMD_CONTROL_POWER, RESPONSE, struct.pack("<BB", 0, result), transaction)
+
+    def status_requested(self):
+        return self.get(h.symbol("link_monitor.o:statusRequested")[0])
+
+    def test_accepted_power_reply_shows_the_requested_state(self):
+        transaction = self.send_power(1, 2)                         # OFF on module 1
+        self.put(self.state_of(SLOTS[1], PWR), 1)                  # remote still shows ON
+        self.power_reply(transaction)                               # slave answers module 0
+        self.assertEqual([self.power(m) for m in range(3)], [0, 2, 0])
+        self.assertEqual(self.status_requested(), 1)
+
+    def test_power_reply_then_reads_the_device_status(self):
+        self.call("Link_Init", 0, count=100000)
+        self.power_reply(self.send_power(0, 1))
+        self.packets.clear()
+        self.call("Link_Tick", count=100000)
+        self.assertEqual(self.packets[-1][8], CMD_GET_STATUS)      # status of that device
+        self.assertEqual(self.status_requested(), 0)
+
+    def test_rejected_or_unrelated_reply_keeps_the_state(self):
+        transaction = self.send_power(0, 1)
+        self.power_reply(transaction + 1)                           # another transaction
+        self.assertEqual((self.power(0), self.status_requested()), (0, 0))
+        self.power_reply(transaction, result=0)                     # refused: re-read only
+        self.assertEqual((self.power(0), self.status_requested()), (0, 1))
+        self.put(h.symbol("link_monitor.o:statusRequested")[0], 0)
+        self.power_reply(transaction)                               # duplicate reply: ignored
+        self.assertEqual((self.power(0), self.status_requested()), (0, 0))
+
+
+CMD_CONTROL_POWER = 0x02
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
