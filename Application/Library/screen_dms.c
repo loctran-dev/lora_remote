@@ -8,7 +8,8 @@
 #include "config_store.h"
 #include "cmsis_os.h"
 
-#define INFO_ROWS 7
+#define INFO_ROWS 9   /* device rows first, then the motor's */
+#define ROW_PITCH 11
 
 extern SystemInfo_t systemInfo;
 extern DeviceInfo_t devicesInfo[MAXIMUM_DEVICE];
@@ -41,9 +42,11 @@ Screen_t deviceMonitorScreen = {
 
 static void init(void)
 {
-    UG_TEXTBOX *labels[] = {&textbox_7, &textbox_9, &textbox_11, &textbox_13, &textbox_15, &textbox_17, &textbox_19};
-    UG_TEXTBOX *values[] = {&textbox_8, &textbox_10, &textbox_12, &textbox_14, &textbox_16, &textbox_18, &textbox_20};
-    char *names[] = {"Serial", "Node", "Type", "Modules", "Module", "RSSI", "Last RX"};
+    UG_TEXTBOX *labels[] = {&textbox_7, &textbox_9, &textbox_11, &textbox_13, &textbox_15, &textbox_17,
+                            &textbox_19, &textbox_21, &textbox_23};
+    UG_TEXTBOX *values[] = {&textbox_8, &textbox_10, &textbox_12, &textbox_14, &textbox_16, &textbox_18,
+                            &textbox_20, &textbox_22, &textbox_24};
+    char *names[] = {"Device", "Serial", "Node", "Type", "Modules", "RSSI", "Last RX", "Motor", "Module"};
     int y;
 
     /* Window, status bar and title. */
@@ -63,9 +66,9 @@ static void init(void)
     /* Label/value rows. */
     for (uint8_t row = 0; row < INFO_ROWS; row++)
     {
-        y = 42 + row * 14;
-        createText(labels[row], 6 + row * 2, 3, y, 55, y + 11, names[row]);
-        createText(values[row], 7 + row * 2, 57, y, 124, y + 11, "--");
+        y = 41 + row * ROW_PITCH;
+        createText(labels[row], 6 + row * 2, 3, y, 47, y + 9, names[row]);
+        createText(values[row], 7 + row * 2, 49, y, 124, y + 9, "--");
         UG_TextboxSetAlignment(&window_1, 7 + row * 2, ALIGN_CENTER_RIGHT);
         UG_TextboxSetForeColor(&window_1, 7 + row * 2, C_CYAN);
     }
@@ -79,6 +82,8 @@ static void init(void)
         UG_TextboxSetBackColor(&window_1, id, C_RED);
     }
     UG_TextboxSetAlignment(&window_1, 4, ALIGN_CENTER_RIGHT);
+    UG_TextboxSetScrollEnabled(&window_1, 7, 1);   /* device name */
+    UG_TextboxSetScrollEnabled(&window_1, 21, 1);  /* motor name */
     UG_WindowShow(&window_1);
 }
 
@@ -109,21 +114,24 @@ static void render(void)
     {
         module = 0;
     }
-    snprintf(text, sizeof(text), "D%u M%u Info: %.19s", device->index + 1, module + 1,
-        ScrnCommon_MotorName(id, module));
+    snprintf(text, sizeof(text), " D%u|M%u Info", device->index + 1, module + 1);
     UG_TextboxSetText(&window_1, 5, text);
+    /* Device. */
+    UG_TextboxSetText(&window_1, 7, (char *)ScrnCommon_DeviceName(id)); /* storage: kept by uGUI as a copy */
     snprintf(text, sizeof(text), "0x%08lX", (unsigned long)storageData.devices[id].factoryInfo.serial);
-    UG_TextboxSetText(&window_1, 7, text);
-    snprintf(text, sizeof(text), "0x%02X", storageData.devices[id].nodeId);
     UG_TextboxSetText(&window_1, 9, text);
-    snprintf(text, sizeof(text), "%c", storageData.devices[id].factoryInfo.typeChar);
+    snprintf(text, sizeof(text), "0x%02X", storageData.devices[id].nodeId);
     UG_TextboxSetText(&window_1, 11, text);
-    snprintf(text, sizeof(text), "%u", storageData.devices[id].factoryInfo.moduleCount);
+    snprintf(text, sizeof(text), "%c", storageData.devices[id].factoryInfo.typeChar);
     UG_TextboxSetText(&window_1, 13, text);
-    snprintf(text, sizeof(text), "%u", module + 1);
+    snprintf(text, sizeof(text), "%u", storageData.devices[id].factoryInfo.moduleCount);
     UG_TextboxSetText(&window_1, 15, text);
     snprintf(text, sizeof(text), "%d dBm", device->rssi);
     UG_TextboxSetText(&window_1, 17, text);
+    /* Motor. */
+    UG_TextboxSetText(&window_1, 21, (char *)ScrnCommon_MotorName(id, module));
+    snprintf(text, sizeof(text), "%u", module + 1);
+    UG_TextboxSetText(&window_1, 23, text);
 
     /* Age of the last packet. RTC can be edited; the link supervisor's monotonic age cannot underflow. */
     seconds = Link_Now() - linkDevices[id].lastRx;

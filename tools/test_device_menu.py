@@ -41,28 +41,28 @@ class DeviceMenuTests(MenuHarness):
         for _ in range(count):
             self.call("screen_dss.o:rightClicked")
 
-    def test_first_page_values_and_selected_row(self):
+    def test_first_page_device_items_first(self):
+        self.name_device(0, "Tu dien 1")
+        rows = self.render()
+        self.assertEqual([row[3][0] for row in rows],
+                         ["Device name", "Auto status interval", "Delete device", "Motor name"])
+        self.assertEqual([row[3][1] for row in rows], ["Tu dien 1", "2 s", "No", "ABCDEFGHIJKLMNOPQRS"])
+        self.assertEqual([row[1][3] for row in rows], [1, 0, 0, 0])
+
+    def test_second_page_motor_settings(self):
+        self.advance(4)
         rows = self.render()
         self.assertEqual([row[3][0] for row in rows],
                          ["Low-current alarm", "Alarm delay", "Lock", "Hide"])
         self.assertEqual([row[3][1] for row in rows], ["12.34 A", "30 s", "Yes", "No"])
-        self.assertEqual([row[1][3] for row in rows], [1, 0, 0, 0])
-
-    def test_second_page_with_both_names(self):
-        self.name_device(0, "Tu dien 1")
-        self.advance(4)
-        rows = self.render()
-        self.assertEqual([row[3][0] for row in rows],
-                         ["Delete device", "Motor name", "Auto status interval", "Device name"])
-        self.assertEqual([row[3][1] for row in rows], ["No", "ABCDEFGHIJKLMNOPQRS", "2 s", "Tu dien 1"])
         self.assertIn((4, 8), [call[1][:2] for call in self.calls if call[0] == "ScrnCommon_SettingsMenuPage"])
 
     def test_all_eight_editors_keep_selection_on_actual_cancel_path(self):
         storage = bytes(self.cpu.mem_read(self.storage, harness.STORAGE_SIZE))
         device = bytes(self.cpu.mem_read(self.device, harness.DEVICE_STRIDE))
-        for position in range(8):
+        for position, item in enumerate([7, 6, 4, 5, 0, 1, 2, 3]):    # display order -> editor item
             self.call("screen_dss.o:centerClicked")
-            self.assertEqual(self.get(harness.symbol("indexOfSettingMenu")[0]), position)
+            self.assertEqual(self.get(harness.symbol("indexOfSettingMenu")[0]), item)
             self.call("screen_edss.o:rightPressed")
             rows = self.render()
             self.assertTrue(rows[position % 4][1][3])

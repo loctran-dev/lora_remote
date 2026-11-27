@@ -273,6 +273,13 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   " D1. <device name>" (the cycle restarts on another motor); long names
   scroll. The device setup menu is titled " D1/M2 Setup". Commit
   "fix: one-line D/M title on device control (KI-22)".
+- Changed again 2026-11-28 (user review): the separator is "|" (" D1|M2"); the
+  prefix (" D1|M2" or " D1.") no longer scrolls, only the name after it
+  (UG_TextboxSetXRange sizes the prefix box). Device setup (" D1|M2 Setup") and
+  the monitor (" D1|M2 Info") list the device first, then the motor: setup
+  Device name, Auto status, Delete device, Motor name, alarm, delay, lock, hide
+  (menuOrder; editor item ids unchanged); monitor Device (name), Serial, Node,
+  Type, Modules, RSSI, Last RX, Motor (name), Module.
 - How: `storageData.deviceNames[20][20]` is appended after linkCrc (outside
   the link CRC). Config_Load still accepts a CFG3 slot of the old length
   (offsetof deviceNames) and names every device "Default"; the next save

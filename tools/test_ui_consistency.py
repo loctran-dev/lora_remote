@@ -132,9 +132,14 @@ class UiConsistencyTests(h.FirmwareHarness):
                         self.assertLess(self.rect[('UG_TextboxCreate',label)][2],self.rect[('UG_TextboxCreate',value)][0])
     def test_monitor_full_serial_and_columns_fit(self):
         self.call('screen_dms.o:init');self.call('screen_dms.o:render')
-        self.assertEqual(self.text[7],'0xABCDEF01')
-        self.assertEqual(self.text[15],'1')
-        for label in range(6,20,2):
+        self.assertEqual(self.text[5],' D1|M1 Info')
+        self.assertEqual([self.text[label] for label in range(6,24,2)],
+                         ['Device','Serial','Node','Type','Modules','RSSI','Last RX','Motor','Module'])  # device first
+        self.assertEqual(self.text[9],'0xABCDEF01')
+        self.assertEqual(self.text[21],'Pump very long name')    # motor name (scrolls)
+        self.assertEqual(self.text[23],'1')
+        for label in range(6,24,2):
+            if label in (6,20):continue                            # names may scroll
             left=self.rect[('UG_TextboxCreate',label)];right=self.rect[('UG_TextboxCreate',label+1)]
             self.assertLess(left[2],right[0])
             self.assertLessEqual(len(self.text[label])*6,left[2]-left[0]+1)
@@ -146,13 +151,13 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.name_device(0,'Tu dien 1')
         self.select(0,1)
         self.call('screen_dcs.o:init');self.call('screen_dcs.o:render')
-        self.assertEqual(self.text[9],' D1/M2 Fan')                # one title row: device/motor
-        for tick,title in [(7000,' D1. Tu dien 1'),(10999,' D1. Tu dien 1'),(11000,' D1/M2 Fan')]:
+        self.assertEqual((self.text[9],self.text[13]),(' D1|M2','Fan'))  # fixed prefix, name box
+        for tick,title in [(7000,(' D1.','Tu dien 1')),(10999,(' D1.','Tu dien 1')),(11000,(' D1|M2','Fan'))]:
             self.tick=tick;self.call('screen_dcs.o:render')
-            self.assertEqual(self.text[9],title)                   # device name now and then
+            self.assertEqual((self.text[9],self.text[13]),title)  # device name now and then
         self.call('screen_dms.o:init');self.call('screen_dms.o:render')
-        self.assertIn('D1 M2 Info: Fan',self.text.values())
-        self.assertEqual(self.text[15],'2')
+        self.assertEqual(self.text[5],' D1|M2 Info')
+        self.assertEqual((self.text[7],self.text[21],self.text[23]),('Tu dien 1','Fan','2'))
     def test_monitor_last_rx_uses_uptime_not_editable_wall_time(self):
         self.call('Link_ClockStep',61)
         self.call('Link_RecordPacket',0,1)
@@ -183,7 +188,7 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.put(self.dev(1,0),1)                                                    # devicesInfo[1].index, set at boot
         self.select(1)
         self.call('screen_dcs.o:init');self.call('screen_dcs.o:render')
-        self.assertEqual(self.text[9],' D2/M1 Pump')                # the title stays
+        self.assertEqual((self.text[9],self.text[13]),(' D2|M1','Pump'))  # the title stays
         self.assertEqual(self.text[10],'!Error  ')                 # as before, until the device answers
         self.assertNotIn('M21',self.text.values())
     def test_empty_battery_uses_frame_zero_and_unknown_voltage_is_not_100_percent(self):

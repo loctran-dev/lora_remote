@@ -8,6 +8,8 @@
 #include "link_monitor.h"
 
 #define ITEM_COUNT    8
+/* Display order: device items first, then the motor's (editor item ids unchanged). */
+static const uint8_t menuOrder[ITEM_COUNT] = {7, 6, 4, 5, 0, 1, 2, 3};
 #define ROWS_PER_PAGE 4
 
 extern SystemInfo_t systemInfo;
@@ -51,7 +53,7 @@ static void init(void)
     /* Keep the row/page on editor return; reset only on fresh control entry. */
     char title[24];
 
-    snprintf(title, sizeof(title), " D%u/M%u Setup", systemInfo.curDevice + 1, systemInfo.curModule + 1);
+    snprintf(title, sizeof(title), " D%u|M%u Setup", systemInfo.curDevice + 1, systemInfo.curModule + 1);
     ScrnCommon_SettingsMenuCreateStacked(title);
 }
 
@@ -62,19 +64,21 @@ static void render(void)
     const MotorStorageData_t *module = ScrnCommon_CurrentMotor();
     uint8_t page = menuIndex / ROWS_PER_PAGE * ROWS_PER_PAGE;
     uint8_t item;
+    uint8_t position;
     char value[32];
 
     ScrnCommon_SettingsMenuBegin(page);
     ScrnCommon_SettingsMenuPage(page, ITEM_COUNT);
     for (uint8_t row = 0; row < ROWS_PER_PAGE; row++)
     {
-        item = page + row;
+        position = page + row;
         value[0] = '\0';
-        if (item >= ITEM_COUNT)
+        if (position >= ITEM_COUNT)
         {
             ScrnCommon_SettingsMenuRow(row, NULL, NULL, 0);
             continue;
         }
+        item = menuOrder[position];
         switch (item)
         {
             case 0:
@@ -104,7 +108,7 @@ static void render(void)
             default:
                 break;
         }
-        ScrnCommon_SettingsMenuRow(row, labels[item], value, item == menuIndex);
+        ScrnCommon_SettingsMenuRow(row, labels[item], value, position == menuIndex);
     }
     ScrnCommon_SettingsMenuUpdate();
 }
@@ -129,13 +133,13 @@ static void rightClicked(void)
 
 static void centerClicked(void)
 {
-    if (!ScrnEdss_CanEdit(menuIndex))
+    if (!ScrnEdss_CanEdit(menuOrder[menuIndex]))
     {
         Main_SetBuzzerMode(eBuzzer_Mode_LongBeep);
         return;
     }
     Main_SetBuzzerMode(eBuzzer_Mode_ShortBeep);
-    indexOfSettingMenu = menuIndex;
+    indexOfSettingMenu = menuOrder[menuIndex];
     ScrnCommon_Switch(&editDeviceSettingScreen);
 }
 

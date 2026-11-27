@@ -411,6 +411,26 @@ UG_RESULT UG_TextboxSetCursorPosition( UG_WINDOW* wnd, UG_U8 id, UG_U16 pos )
 
    return UG_RESULT_OK;
 }
+/* Move/resize a textbox horizontally (window-relative); redrawn on the next update. */
+UG_RESULT UG_TextboxSetXRange(UG_WINDOW* wnd, UG_U8 id, UG_S16 xs, UG_S16 xe)
+{
+   UG_OBJECT* obj = _UG_SearchObject( wnd, OBJ_TYPE_TEXTBOX, id );
+   UG_TEXTBOX* txb;
+
+   if ( obj == NULL || xe < xs ) return UG_RESULT_FAIL;
+   if ( obj->a_rel.xs != xs || obj->a_rel.xe != xe )
+   {
+      txb = (UG_TEXTBOX*)(obj->data);
+      obj->a_rel.xs = xs;
+      obj->a_rel.xe = xe;
+      txb->scrollOffset = 0;
+      txb->scrollPhase = 0;
+      txb->scrollTick = HAL_GetTick();
+      obj->state |= OBJ_STATE_UPDATE | OBJ_STATE_REDRAW;
+   }
+   return UG_RESULT_OK;
+}
+
 UG_RESULT UG_TextboxSetScrollEnabled(UG_WINDOW* wnd, UG_U8 id, UG_U8 enabled)
 {
    UG_OBJECT* obj = _UG_SearchObject(wnd, OBJ_TYPE_TEXTBOX, id);

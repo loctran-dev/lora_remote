@@ -10,6 +10,7 @@ from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_PC, UC_ARM_REG_LR
 
 LONG_BEEP = 4                       # eBuzzer_Mode_LongBeep
 ITEM_THRESHOLD, ITEM_LOCK, ITEM_HIDE, ITEM_DELETE, ITEM_NAME, ITEM_AUTO, ITEM_DEVICE_NAME = 0, 2, 3, 4, 5, 6, 7
+POSITION = {7: 0, 6: 1, 4: 2, 5: 3, 0: 4, 1: 5, 2: 6, 3: 7}   # editor item -> device setup row
 EDITED_TEXT = 0x2000C000            # where the hooked UG_TextboxGetText() returns the edited name
 CONNECTING, NO_ROOM = 3, 7          # PAIRING_STATE_...
 SAVE_PENDING = 62                   # SystemInfo_t offset of the "save configuration" flag
@@ -78,7 +79,7 @@ class ScreenFixTests(h.FirmwareHarness):
 
     def test_device_name_opens_without_a_motor_slot(self):
         self.select(0, 1)                                            # module 1 has no slot
-        self.put(h.symbol("screen_dss.o:menuIndex")[0], ITEM_DEVICE_NAME)
+        self.put(h.symbol("screen_dss.o:menuIndex")[0], POSITION[ITEM_DEVICE_NAME])
         self.call("screen_dss.o:centerClicked")
         self.assertEqual([s[0] for s in self.switches], [self.screen("editDeviceSettingScreen")])
 
@@ -86,7 +87,7 @@ class ScreenFixTests(h.FirmwareHarness):
     def test_motor_item_of_a_motor_without_a_slot_is_refused(self):
         self.select(0, 1)                                            # module 1 has no slot
         for item in (ITEM_THRESHOLD, ITEM_LOCK, ITEM_HIDE, ITEM_NAME):
-            self.put(h.symbol("screen_dss.o:menuIndex")[0], item)
+            self.put(h.symbol("screen_dss.o:menuIndex")[0], POSITION[item])
             self.call("screen_dss.o:centerClicked")
         self.assertEqual(self.beeps, [LONG_BEEP] * 4)
         self.assertEqual(self.switches, [])                          # editor never opened
@@ -94,7 +95,7 @@ class ScreenFixTests(h.FirmwareHarness):
     def test_device_items_open_without_a_motor_slot(self):
         self.select(0, 1)
         for item in (ITEM_DELETE, ITEM_AUTO):
-            self.put(h.symbol("screen_dss.o:menuIndex")[0], item)
+            self.put(h.symbol("screen_dss.o:menuIndex")[0], POSITION[item])
             self.call("screen_dss.o:centerClicked")
         self.assertEqual([s[0] for s in self.switches], [self.screen("editDeviceSettingScreen")] * 2)
 

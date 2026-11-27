@@ -58,6 +58,7 @@ UG_RESULT UG_TextboxDelete( UG_WINDOW* wnd, UG_U8 id );
 UG_RESULT UG_TextboxShow( UG_WINDOW* wnd, UG_U8 id );
 UG_RESULT UG_TextboxHide( UG_WINDOW* wnd, UG_U8 id );
 UG_RESULT UG_TextboxSetScrollEnabled(UG_WINDOW* wnd, UG_U8 id, UG_U8 enabled);
+UG_RESULT UG_TextboxSetXRange(UG_WINDOW* wnd, UG_U8 id, UG_S16 xs, UG_S16 xe);
 UG_U8 UG_TextboxCheckVisible( UG_WINDOW* wnd, UG_U8 id );
 UG_RESULT UG_TextboxSetForeColor( UG_WINDOW* wnd, UG_U8 id, UG_COLOR fc );
 UG_RESULT UG_TextboxSetBackColor( UG_WINDOW* wnd, UG_U8 id, UG_COLOR bc );
