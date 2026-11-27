@@ -27,7 +27,7 @@ class AlarmTests(h.FirmwareHarness):
         self.current = h.symbol("currentScreen")[0]
         self.show("deviceControlScreen")
         names = ["Main_SetBuzzerMode", "ScrnCommon_Switch", "Power_WakeForError", "UG_TextboxSetText",
-                 "UG_TextboxSetForeColor", "ScrnCommon_UpdateBattery"]
+                 "UG_TextboxSetForeColor", "ScrnCommon_UpdateBattery", "UG_Update"]
         hooks = {h.symbol(n)[0] & ~1: n for n in names}
 
         def intercept(cpu, address, size, data):
@@ -202,6 +202,62 @@ class AlarmTests(h.FirmwareHarness):
         self.tick(1000 + SILENCE)
         self.report(0, 1, now=1000 + SILENCE + QUIET + 1)
         self.assertEqual(self.count(), 1)
+
+
+    # Lost link (same screen and buzzer) ------------------------------------
+    def link_lost(self, device=1, time=1800000000):
+        self.put(self.dev(device, LINK_LOST), 1)
+        self.call("Alarm_ReportLinkLost", device, time)
+
+    def render_alarm(self):
+        self.call("screen_as.o:render", count=100000)
+
+    def test_lost_link_opens_the_alarm_screen_and_sounds(self):
+        self.link_lost(1)
+        self.tick(1100)
+        self.render_alarm()
+        self.assertEqual(self.on_screen(), self.screen("alarmScreen"))
+        self.assertEqual(self.buzzer[-1], ALARM_TONE)
+        self.assertEqual(self.get(self.system + 68), RUN_ALARM)
+        self.assertEqual(self.texts.get(8), "No link")
+        self.assertEqual(self.texts.get(7), "D2. ")                    # device label, no motor
+        self.assertEqual(self.texts.get(9), "Since:")
+
+    def test_ok_returns_to_the_device_which_shows_no_link(self):
+        self.link_lost(1)
+        self.tick(1100)
+        self.acknowledge()
+        self.assertEqual(self.on_screen(), self.screen("deviceControlScreen"))
+        self.assertEqual((self.get(self.system + 60), self.get(self.system + 61)), (1, 0))
+        self.assertIn(OFF, self.buzzer)                               # "No link" there: test_ui_consistency
+
+    def test_link_back_before_ok_marks_it_and_stops_the_buzzer(self):
+        self.link_lost(1)
+        self.tick(1100)
+        self.put(self.dev(1, LINK_LOST), 0)
+        self.call("Alarm_ReportLinkBack", 1)
+        self.tick(1200)
+        self.assertEqual(self.on_screen(), self.screen("alarmScreen"))
+        self.assertEqual(self.buzzer[-1], OFF)
+        self.render_alarm()
+        self.assertEqual(self.texts.get(11), "LINK BACK")
+        self.assertEqual(self.count(), 1)                             # still waits for OK
+
+    def test_hidden_device_raises_no_link_alarm(self):
+        self.put(self.mot(1, MOT_HIDE), 1)
+        self.link_lost(1)
+        self.tick(1100)
+        self.assertEqual((self.count(), self.buzzer, self.switches), (0, [], []))
+
+    def test_link_and_motor_alarms_queue_together(self):
+        self.report(0, 1)
+        self.link_lost(1)
+        self.link_lost(1)                                             # repeated loss: one entry
+        self.assertEqual(self.count(), 2)
+        self.tick(1100)
+        self.acknowledge()
+        self.render_alarm()
+        self.assertEqual(self.texts.get(8), "No link")                # next on screen
 
 
 if __name__ == "__main__":

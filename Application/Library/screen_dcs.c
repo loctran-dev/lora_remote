@@ -15,7 +15,6 @@
 #define DIGIT_BACKGROUND     0x2104
 #define ICON_BACKGROUND      0x0841
 #define LOCK_NOTICE_MS       3000u
-#define CONNECTION_NOTICE_MS 6000u
 #define TXB_ID_MOTOR         13   /* motor row under the device row (KI-22) */
 
 extern SystemInfo_t systemInfo;
@@ -40,8 +39,6 @@ static MotorData_t statusIconModule;
 static volatile uint8_t lockNoticeActive;
 static volatile uint8_t lockNoticePower;
 static volatile uint32_t lockNoticeTick;
-static int8_t connectionNotice = -1;
-static uint32_t connectionNoticeTick;
 
 static void init(void);
 static void render(void);
@@ -89,32 +86,6 @@ Screen_t deviceControlScreen = {
     bLeftPressed,
     bRightPressed
 };
-
-/**
- * @brief  Report a lost connection: wake the display, beep three times and show the device.
- * @param  id  Device index in devicesInfo.
- * @note   Switches to device control unless an editor, the history or a
- *         schedule selection is open; the notice is shown on that screen.
- */
-void ScrnDcs_ShowConnectionError(uint8_t id)
-{
-    Power_WakeForError();
-    Main_SetBuzzerMode(eBuzzer_Mode_3ShortBeep);
-    if (ScrnCommon_DeviceVisible(id) && currentScreen != &editDeviceSettingScreen &&
-        currentScreen != &editGeneralSettingScreen && currentScreen != &dateTimeScreen &&
-        currentScreen != &historyScreen && !inScheduleSelection)
-    {
-        UG_WindowHide(&window_1);
-        UG_WindowDelete(&window_1);
-        systemInfo.curDevice = id;
-        systemInfo.curModule = 0;
-        ScrnCommon_EnsureVisibleDevice(); /* first visible motor of the device */
-        currentScreen = &deviceControlScreen;
-        currentScreen->init();
-    }
-    connectionNotice = id;
-    connectionNoticeTick = HAL_GetTick();
-}
 
 /**
  * @brief  Show the "motor locked" notice on device control.
@@ -227,7 +198,6 @@ static void render(void)
     char currentBText[20];
     char currentCText[20];
     char rssiText[20];
-    char lost[16];
     UG_COLOR rssiColor;
 
     if (!ScrnCommon_SelectionVisible())
@@ -262,11 +232,12 @@ static void render(void)
     UG_TextboxSetText(&window_1, TXB_ID_7, currentCText);
     countdownUpdate(&device, &module);
 
-    /* RSSI, coloured by signal level. */
+    /* RSSI, coloured by signal level; "No link" until the device answers again
+       (the loss itself is reported on the alarm screen). */
     if (device.linkLost == TRUE)
     {
-        sprintf(rssiText, "!Error  ");
-        rssiColor = C_RED;
+        strcpy(rssiText, "No link");
+        rssiColor = C_WHITE;
     }
     else
     {
@@ -280,34 +251,12 @@ static void render(void)
     UG_TextboxSetForeColor(&window_1, TXB_ID_10, rssiColor);
     UG_TextboxSetText(&window_1, TXB_ID_10, rssiText);
 
-    /* Apply after the RSSI update so the notification remains visible. */
-    if (connectionNotice >= 0)
-    {
-        if (!devicesInfo[connectionNotice].linkLost ||
-            (uint32_t)(HAL_GetTick() - connectionNoticeTick) >= CONNECTION_NOTICE_MS)
-        {
-            connectionNotice = -1;
-        }
-        else
-        {
-            snprintf(lost, sizeof(lost), "D%u", connectionNotice + 1); /* the device lost its link */
-            UG_TextboxSetBackColor(&window_1, TXB_ID_9, C_RED);
-            UG_TextboxSetText(&window_1, TXB_ID_9, "NO STATUS");
-            UG_TextboxSetText(&window_1, TXB_ID_10, lost);
-        }
-    }
     UG_TextboxSetBackColor(&window_1, TXB_ID_10,
-        (lockNoticeActive || connectionNotice >= 0) ? C_RED : C_DARK_SLATE_BLUE);
+        (lockNoticeActive || device.linkLost == TRUE) ? C_RED : C_DARK_SLATE_BLUE);
     if (lockNoticeActive)
     {
         UG_TextboxSetForeColor(&window_1, TXB_ID_10, C_WHITE);
         UG_TextboxSetText(&window_1, TXB_ID_10, "LOCKED");
-    }
-    if (connectionNotice >= 0)
-    {
-        snprintf(lost, sizeof(lost), "D%u", connectionNotice + 1);
-        UG_TextboxSetForeColor(&window_1, TXB_ID_10, C_WHITE);
-        UG_TextboxSetText(&window_1, TXB_ID_10, lost);
     }
 
     ScrnCommon_StatusBarUpdate();

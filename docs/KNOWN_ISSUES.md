@@ -504,8 +504,36 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   USB power) and the USB BOOTLOADER command. A reset-cause readout
   (RCC->CSR at boot, shown in DIAG) would tell a pin/power reset from a
   software one next time.
+- 2026-11-28: DIAG now shows RESET=<flags> (0x04 pin, 0x08 power-on/brown-out,
+  0x10 software, 0x20/0x40 watchdog, 0x80 low power); flags are cleared at boot.
 
 ## Fixed
+
+### KI-32: A lost link was only a 6 s notice; status was off by default
+
+- Type: feature request (2026-11-28).
+- Fixed: 2026-11-28, commit "feat: lost link on the alarm screen, auto status 15 s (KI-32)";
+  slave defaults in lora_device "feat: auto status 15 s by default".
+- Before: a failed probe beeped three times and showed "NO STATUS" for 6 s
+  (ScrnDcs_ShowConnectionError); new pairings had auto status 0, so the
+  remote learned changes only from its own probes.
+- How: Alarm_ReportLinkLost() queues a device-level entry (module
+  ALARM_MODULE_LINK) on the KI-17 alarm screen: `D2. <device name>`, "No link",
+  "Since:" remote time, continuous buzzer, CENTER acknowledges, editors and
+  pairing are not replaced, a hidden device raises nothing. A link that
+  returns first marks the entry "LINK BACK" and stops the buzzer. After OK,
+  device control shows "No link" (red) in the RSSI box until a status
+  arrives; any packet from a lost device asks for its status at once.
+- Defaults: auto status 15 s for a new pairing and for invalid link
+  settings (LINK_DEFAULT_AUTO_STATUS_SECONDS, slave AUTO_STATUS_DEFAULT_SECONDS
+  also at boot without a record and for records older than the field);
+  link timeout 45 s for invalid settings (three statuses). Stored settings
+  are not changed; existing pairings keep their values.
+- USB: ALARM shows LINK_LOST/LINK_BACK, SCREEN reports ALARM, DIAG shows
+  RESET=<RCC_CSR flags of this boot> (see KI-31).
+- Tested in test_alarm, test_link_monitor, test_ui_consistency, test_pairing;
+  bench: slave in configuration mode -> alarm screen after the probes, OK ->
+  CONTROL with "No link", slave back -> link and status restored.
 
 ### KI-3: Firmware upgrade wipes all pairings and settings
 

@@ -194,7 +194,8 @@ class TimerUiTests(h.FirmwareHarness):
     def test_connection_warning_does_not_discard_timer_editor(self):
         self.editor(61, 2)
         self.add(1)
-        self.call("ScrnDcs_ShowConnectionError", 1)
+        self.call("Alarm_ReportLinkLost", 1, 1800000000)
+        self.call("Alarm_Tick", 1000, count=100000)
         self.assertEqual(self.minutes(), 61)
         self.assertEqual(self.get(self.system + 60), 0)
         self.assertEqual(self.creates, 0)

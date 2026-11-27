@@ -71,6 +71,7 @@ void Main_ScanNewDevice(void);
 uint8_t Main_ConnectToDevice(void);
 void Main_RestoreRadio(void);
 MotorData_t *Main_MotorState(uint8_t device, uint8_t module);
+extern uint32_t Main_ResetCause;
 void Main_SetRtcAlarmRelative(uint32_t seconds);
 /* USER CODE END EFP */
 

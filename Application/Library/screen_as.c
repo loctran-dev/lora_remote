@@ -87,6 +87,8 @@ static void render(void)
 {
     const Alarm_Entry_t *entry = Alarm_Head();
     const MotorData_t *motor;
+    uint8_t link;
+    uint32_t start;
     RTC_TimeTypeDef time;
     RTC_DateTypeDef date;
     char text[48];
@@ -96,26 +98,36 @@ static void render(void)
     {
         return;
     }
-    motor = Main_MotorState(entry->device, entry->module);
+    link = entry->module == ALARM_MODULE_LINK;
+    motor = link ? NULL : Main_MotorState(entry->device, entry->module);
+    start = link ? entry->time : motor ? motor->alarmDevTime : 0;
 
     snprintf(text, sizeof(text), Alarm_Count() > 1 ? "1/%u " : "", Alarm_Count());
     UG_TextboxSetText(&window_1, TXB_ID_6, text);
-    snprintf(text, sizeof(text), "D%u M%u. %.19s", entry->device + 1, entry->module + 1,
-        ScrnCommon_MotorName(entry->device, entry->module));
+    if (link)
+    {
+        ScrnCommon_DeviceLabel(text, sizeof(text), entry->device);
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "D%u M%u. %.19s", entry->device + 1, entry->module + 1,
+            ScrnCommon_MotorName(entry->device, entry->module));
+    }
     UG_TextboxSetText(&window_1, TXB_ID_7, text);
-    UG_TextboxSetText(&window_1, TXB_ID_8, (char *)alarmName(motor ? motor->alarmCode : 0));
-    if (motor == NULL || motor->alarmDevTime < 1704067200u)
+    UG_TextboxSetText(&window_1, TXB_ID_8, link ? "No link" : (char *)alarmName(motor ? motor->alarmCode : 0));
+    UG_TextboxSetText(&window_1, TXB_ID_9, link ? "Since:" : "Started:");
+    if (start < 1704067200u)
     {
         strcpy(text, "Time unknown");
     }
     else
     {
-        Util_ConvertTimestampToRTC(motor->alarmDevTime, &time, &date);
+        Util_ConvertTimestampToRTC(start, &time, &date);
         snprintf(text, sizeof(text), "%02u/%02u/%02u %02u:%02u:%02u", date.Date, date.Month, date.Year,
             time.Hours, time.Minutes, time.Seconds);
     }
     UG_TextboxSetText(&window_1, TXB_ID_10, text);
-    UG_TextboxSetText(&window_1, 11, entry->cleared ? "CLEARED" : "");
+    UG_TextboxSetText(&window_1, 11, !entry->cleared ? "" : link ? "LINK BACK" : "CLEARED");
     UG_Update();
 }
 
@@ -137,8 +149,17 @@ static void centerClicked(void)
     }
     if (returnScreen == NULL || returnScreen == &deviceControlScreen)
     {
+        /* A lost link names no motor: keep the motor if it is already that device's. */
+        if (acknowledged.module != ALARM_MODULE_LINK)
+        {
+            systemInfo.curModule = acknowledged.module;
+        }
+        else if (systemInfo.curDevice != acknowledged.device)
+        {
+            systemInfo.curModule = 0;
+        }
         systemInfo.curDevice = acknowledged.device;
-        systemInfo.curModule = acknowledged.module;
+        ScrnCommon_EnsureVisibleDevice();
         returnScreen = &deviceControlScreen;
     }
     ScrnCommon_Switch(returnScreen);

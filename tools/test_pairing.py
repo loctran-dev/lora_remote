@@ -88,7 +88,7 @@ class PairingTests(h.FirmwareHarness):
             self.assertEqual(self.text(self.mot(slot, MOT_NAME)), "Default")
             self.assertEqual(bytes(self.cpu.mem_read(self.mot(slot, MOT_THRESHOLD), MOTOR_STRIDE - MOT_THRESHOLD)),
                              bytes(MOTOR_STRIDE - MOT_THRESHOLD))             # alarm, lock, hide
-        self.assertEqual(bytes(self.cpu.mem_read(self.storage + AUTO_STATUS + device * 2, 2)), bytes(2))
+        self.assertEqual(bytes(self.cpu.mem_read(self.storage + AUTO_STATUS + device * 2, 2)), struct.pack("<H", 15))  # default 15 s
         self.assertEqual(self.get(self.system + 62), 1)                       # configSavePending
 
     def test_leaving_pairing_restores_stored_radio_settings(self):
@@ -226,7 +226,7 @@ class PairingTests(h.FirmwareHarness):
         self.call("Link_Init", 0)
         self.assertEqual(self.call("Link_GetIdleSeconds") & 0xFFFF, 45)
         self.assertEqual(self.call("Link_GetAutoStatus", 0) & 0xFFFF, 2)
-        self.assertEqual(self.call("Link_GetAutoStatus", 3) & 0xFFFF, 0)
+        self.assertEqual(self.call("Link_GetAutoStatus", 3) & 0xFFFF, 15)
 
     def test_pairing_clears_runtime_state_left_in_reused_pool_slots(self):
         # motorsData[i] follows motors[i]; a freed slot still holds the old motor's state.

@@ -80,7 +80,7 @@ class DateTimeUiTests(m.MenuHarness):
         self.assertEqual(self.render()[15],"Timer active: blocked")
     def test_link_warning_does_not_discard_clock_editor(self):
         self.add(0);self.call("screen_dts.o:leftClicked")
-        self.call("ScrnDcs_ShowConnectionError",0)
+        self.call("Alarm_ReportLinkLost",0,1800000000);self.call("Alarm_Tick",1000,count=100000)
         self.assertFalse(any(c[0]=="UG_WindowDelete" for c in self.calls))
         self.assertEqual(self.render()[5],"20")
     def test_fields_do_not_overlap_separators_and_do_not_scroll(self):

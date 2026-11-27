@@ -1,3 +1,4 @@
+#include "alarm_monitor.h"
 #include "link_monitor.h"
 #include "main.h"
 #include "config_store.h"
@@ -133,10 +134,10 @@ void Link_Init(uint32_t rtcSecond)
     if (!valid)
     {
         storageData.idleTimeout = 60;
-        storageData.linkTimeout = 180;
+        storageData.linkTimeout = LINK_DEFAULT_TIMEOUT_SECONDS;
         for (uint8_t id = 0; id < MAXIMUM_DEVICE; id++)
         {
-            storageData.autoStatusPeriod[id] = 60;
+            storageData.autoStatusPeriod[id] = LINK_DEFAULT_AUTO_STATUS_SECONDS;
         }
         saveSettings();
     }
@@ -265,11 +266,18 @@ void Link_RecordPacket(uint8_t id, uint8_t status)
         if (devicesInfo[id].linkLost)
         {
             RemoteHistory_Link(id, 1);
+            Alarm_ReportLinkBack(id);
         }
         linkDevices[id].lastStatus = uptimeSeconds;
         linkDevices[id].statusGeneration++;
         devicesInfo[id].linkLost = 0;
         linkProbe.receivedStatus++;
+    }
+    else if (devicesInfo[id].linkLost)
+    {
+        /* A lost device is heard again (alarm, history): read its status now instead
+           of waiting for the retry back-off, so "No link" ends at once. */
+        statusRequested[id] = 1;
     }
     scanRequested = 1; /* Check OTHER devices too, including hidden ones. */
 }
@@ -481,7 +489,7 @@ static void endProbe(uint8_t failed)
         devicesInfo[id].linkLost = 1;
         linkDevices[id].retryAt = uptimeSeconds + Link_GetTimeoutSeconds();
         linkProbe.failures++;
-        ScrnDcs_ShowConnectionError(id);
+        Alarm_ReportLinkLost(id, systemInfo.currentTime); /* alarm screen, as a motor alarm */
     }
     else
     {

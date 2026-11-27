@@ -10,15 +10,16 @@ extern MotorData_t motorsData[MAXIMUM_MOTOR];
 
 #define BUZZER_REFRESH_MS 1000u /* re-assert the alarm tone; a button beep stops it */
 
-Alarm_Stats_t alarmStats = {0, 0, 0, '-', 0, 0};
+Alarm_Stats_t alarmStats = {0, 0, 0, '-', 0, 0, 0, 0};
 
 static Alarm_Entry_t queue[ALARM_QUEUE_SIZE];
 static uint8_t queued;
 static uint8_t sounding;
 static uint32_t soundTick;
 
-static void enqueue(uint8_t device, uint8_t module);
-static void markCleared(uint8_t device, uint8_t module);
+static uint8_t enqueue(uint8_t device, uint8_t module, uint32_t time);
+static uint8_t markCleared(uint8_t device, uint8_t module);
+static uint8_t entryGone(const Alarm_Entry_t *entry);
 static void clearAlarm(uint8_t device, uint8_t module, MotorData_t *motor, uint8_t by);
 static uint8_t screenLocked(void);
 static void sound(uint8_t on, uint32_t now);
@@ -70,8 +71,40 @@ void Alarm_Report(uint8_t device, uint8_t module, uint8_t code, uint32_t devTime
     {
         return; /* returned soon after the fallback cleared it: probably lost repeats */
     }
-    enqueue(device, module);
+    enqueue(device, module, 0);
     Power_WakeForError();
+}
+
+/**
+ * @brief  A device stopped answering (link monitor gave up its probe).
+ * @param  device  Device index.
+ * @param  time    Remote time (systemInfo.currentTime) of the loss.
+ * @note   A hidden device raises nothing; device control shows "No link" anyway.
+ */
+void Alarm_ReportLinkLost(uint8_t device, uint32_t time)
+{
+    if (!ScrnCommon_DeviceVisible(device))
+    {
+        return;
+    }
+    if (enqueue(device, ALARM_MODULE_LINK, time))
+    {
+        alarmStats.linkLostCount++;
+    }
+    Power_WakeForError();
+}
+
+/**
+ * @brief  A device answers again: a waiting lost-link alarm is marked cleared.
+ * @param  device  Device index.
+ * @note   Called from the RX task (Link_RecordPacket); only flags an entry.
+ */
+void Alarm_ReportLinkBack(uint8_t device)
+{
+    if (markCleared(device, ALARM_MODULE_LINK))
+    {
+        alarmStats.linkBackCount++;
+    }
 }
 
 /**
@@ -98,8 +131,8 @@ void Alarm_Tick(uint32_t now)
         }
     }
 
-    /* Drop alarms whose motor is gone (device deleted). */
-    while (queued && Config_Motor(queue[0].device, queue[0].module) == NULL)
+    /* Drop alarms whose motor or device is gone (deleted). */
+    while (queued && entryGone(&queue[0]))
     {
         Alarm_Acknowledge(NULL);
     }
@@ -152,35 +185,53 @@ uint8_t Alarm_Acknowledge(Alarm_Entry_t *acknowledged)
     return 1;
 }
 
-static void enqueue(uint8_t device, uint8_t module)
+/* Queue an alarm; returns 1 if a new entry was added. */
+static uint8_t enqueue(uint8_t device, uint8_t module, uint32_t time)
 {
     for (uint8_t i = 0; i < queued; i++)
     {
         if (queue[i].device == device && queue[i].module == module)
         {
             queue[i].cleared = 0; /* raised again before it was acknowledged */
-            return;
+            return 0;
         }
     }
     if (queued < ALARM_QUEUE_SIZE)
     {
         queue[queued].device = device;
         queue[queued].module = module;
+        queue[queued].time = time;
         queue[queued].cleared = 0;
         queued++;
         alarmStats.raised++;
+        return 1;
     }
+    return 0;
 }
 
-static void markCleared(uint8_t device, uint8_t module)
+/* Mark waiting entries cleared; returns 1 if one was still uncleared. */
+static uint8_t markCleared(uint8_t device, uint8_t module)
 {
+    uint8_t changed = 0;
+
     for (uint8_t i = 0; i < queued; i++)
     {
-        if (queue[i].device == device && queue[i].module == module)
+        if (queue[i].device == device && queue[i].module == module && !queue[i].cleared)
         {
             queue[i].cleared = 1;
+            changed = 1;
         }
     }
+    return changed;
+}
+
+static uint8_t entryGone(const Alarm_Entry_t *entry)
+{
+    if (entry->module == ALARM_MODULE_LINK)
+    {
+        return entry->device >= MAXIMUM_DEVICE || storageData.devices[entry->device].deleted;
+    }
+    return Config_Motor(entry->device, entry->module) == NULL;
 }
 
 /* End an active alarm; the queued screen stays until acknowledged, marked "Cleared". */

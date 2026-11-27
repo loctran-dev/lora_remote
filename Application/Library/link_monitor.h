@@ -51,6 +51,9 @@ extern Link_ProbeState_t linkProbe;
 
 /* Settings */
 
+#define LINK_DEFAULT_AUTO_STATUS_SECONDS 15u ///< Auto-status period of a new pairing [s].
+#define LINK_DEFAULT_TIMEOUT_SECONDS     45u ///< Default silence before a probe: three statuses [s].
+
 uint16_t Link_GetIdleSeconds(void);
 uint16_t Link_GetTimeoutSeconds(void);
 uint16_t Link_GetAutoStatus(uint8_t id);

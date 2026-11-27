@@ -163,7 +163,6 @@ void ScrnCommon_EditCharactersUpdate(uint8_t position);
 
 uint8_t ScrnDvm_SelectedDevice(void);
 void ScrnDcs_ShowMotorLocked(uint8_t motorPower);
-void ScrnDcs_ShowConnectionError(uint8_t id);
 uint8_t ScrnDcs_IsScheduleEditing(void);
 void ScrnDss_ResetSelection(void);
 uint8_t ScrnEdss_CanEdit(uint8_t item);

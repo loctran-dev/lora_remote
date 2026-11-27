@@ -178,10 +178,11 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.assertIn('D1. Tu dien 1 [Visible] 2 motors',rows)
         self.assertIn('D2. Gieng [Visible]',rows)
         self.put(self.dev(1,h.DEV_CONNECTION_ERROR),1)                               # device 1 lost its link
-        self.put(h.symbol('connectionNotice')[0],1)
-        self.cpu.mem_write(h.symbol('connectionNoticeTick')[0],struct.pack('<I',self.tick))
+        self.put(self.dev(1,0),1)                                                    # devicesInfo[1].index, set at boot
+        self.select(1)
         self.call('screen_dcs.o:init');self.call('screen_dcs.o:render')
-        self.assertEqual(self.text[10],'D2')                       # lost-link notice names the device
+        self.assertEqual(self.text[9],'D2. Gieng')                 # the device row stays
+        self.assertEqual(self.text[10],'No link')                  # until the device answers again
         self.assertNotIn('M21',self.text.values())
     def test_empty_battery_uses_frame_zero_and_unknown_voltage_is_not_100_percent(self):
         self.call('ScrnCommon_StatusBarCreate')

@@ -31,7 +31,7 @@ class LinkTests(harness.FirmwareHarness):
         def history(cpu,address,size,data):
             self.history_events.append((cpu.reg_read(UC_ARM_REG_R0),cpu.reg_read(UC_ARM_REG_R1)))
             cpu.reg_write(UC_ARM_REG_PC,cpu.reg_read(UC_ARM_REG_LR))
-        for name, callback in [("osMessageQueuePut", queue), ("ScrnDcs_ShowConnectionError", alert),
+        for name, callback in [("osMessageQueuePut", queue), ("Alarm_ReportLinkLost", alert),
                                ("RemoteHistory_Link",history)]:
             address = harness.symbol(name)[0] & ~1
             self.cpu.hook_add(UC_HOOK_CODE, callback, begin=address, end=address)
@@ -182,10 +182,19 @@ class LinkTests(harness.FirmwareHarness):
             self.at(start + 31)
         self.assertEqual([self.queued[index][4] for index in (0, 3, 6)], [1, 2, 3])
 
+    def test_any_packet_from_a_lost_device_asks_for_its_status_at_once(self):
+        self.put(self.dev(0, harness.DEV_CONNECTION_ERROR), 1)
+        self.call("Link_RecordPacket", 0, 0)                            # e.g. an alarm or history packet
+        self.assertEqual(self.get(harness.symbol("link_monitor.o:statusRequested")[0]), 1)
+        self.put(self.dev(0, harness.DEV_CONNECTION_ERROR), 0)
+        self.put(harness.symbol("link_monitor.o:statusRequested")[0], 0)
+        self.call("Link_RecordPacket", 0, 0)                            # link up: nothing extra
+        self.assertEqual(self.get(harness.symbol("link_monitor.o:statusRequested")[0]), 0)
+
     def test_legacy_flash_extension_defaults_and_roundtrip(self):
         self.assertEqual(self.call("Link_GetIdleSeconds"), 60)
         self.assertEqual(self.call("Link_GetTimeoutSeconds"), 5)
-        self.assertEqual(self.call("Link_GetAutoStatus", 0), 60)
+        self.assertEqual(self.call("Link_GetAutoStatus", 0), 15)       # default status period
         self.call("Link_SetIdleSeconds", 7)
         self.call("Link_SetTimeoutSeconds", 9)
         self.call("Link_SetAutoStatus", 0, 2)

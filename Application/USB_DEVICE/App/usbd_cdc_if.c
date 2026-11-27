@@ -335,6 +335,7 @@ static const char *CDC_ScreenName(void)
   if (currentScreen == &editGeneralSettingScreen) return "EDIT_GENERAL_SETTING";
   if (currentScreen == &dateTimeScreen) return "DATE_TIME";
   if (currentScreen == &devicePairingScreen) return "PAIRING";
+  if (currentScreen == &alarmScreen) return "ALARM";
   return "UNKNOWN";
 }
 
@@ -513,17 +514,18 @@ void CDC_ProcessEcho_FS(void)
       /* KI-17: which mechanism cleared the last alarm (C = device, A = silence fallback). */
       const Alarm_Entry_t *head = Alarm_Head();
       echoLength = sprintf((char*)UserRxBufferFS,
-        "ALARM QUEUED=%u HEAD=%u,%u CLEARED_HEAD=%u RAISED=%lu CLEAR_C=%lu CLEAR_A=%lu LAST=%c D=%u M=%u\n",
-        Alarm_Count(), head ? head->device + 1 : 0, head ? head->module + 1 : 0, head ? head->cleared : 0,
+        "ALARM QUEUED=%u HEAD=%u,%u CLEARED_HEAD=%u RAISED=%lu CLEAR_C=%lu CLEAR_A=%lu LAST=%c D=%u M=%u LINK_LOST=%lu LINK_BACK=%lu\n",
+        Alarm_Count(), head ? head->device + 1 : 0, head && head->module != ALARM_MODULE_LINK ? head->module + 1 : 0, head ? head->cleared : 0,
         (unsigned long)alarmStats.raised, (unsigned long)alarmStats.clearedC, (unsigned long)alarmStats.clearedA,
-        alarmStats.lastBy, alarmStats.lastDevice + 1, alarmStats.lastModule + 1);
+        alarmStats.lastBy, alarmStats.lastDevice + 1, alarmStats.lastModule + 1,
+        (unsigned long)alarmStats.linkLostCount, (unsigned long)alarmStats.linkBackCount);
       responsePrepared = 1;
     }
     if (!responsePrepared && !probePending && echoLength == 5 &&
         memcmp(UserRxBufferFS, "DIAG\n", 5) == 0)
     {
       echoLength = sprintf((char*)UserRxBufferFS,
-        "DIAG HEAP=%lu MIN_HEAP=%lu STACK_SYS=%lu STACK_LCD=%lu STACK_TX=%lu STACK_RX=%lu STACK_KEY=%lu STACK_BEEP=%lu LCD_ERR=%lu LCD_REC=%lu LCD_FAULT=%u RF_SPI_ERR=%lu\n",
+        "DIAG HEAP=%lu MIN_HEAP=%lu STACK_SYS=%lu STACK_LCD=%lu STACK_TX=%lu STACK_RX=%lu STACK_KEY=%lu STACK_BEEP=%lu LCD_ERR=%lu LCD_REC=%lu LCD_FAULT=%u RF_SPI_ERR=%lu RESET=%02lX\n",
         (unsigned long)xPortGetFreeHeapSize(), (unsigned long)xPortGetMinimumEverFreeHeapSize(),
         (unsigned long)uxTaskGetStackHighWaterMark(systemTaskHandle) * sizeof(StackType_t),
         (unsigned long)uxTaskGetStackHighWaterMark(lcdTaskHandle) * sizeof(StackType_t),
@@ -532,7 +534,7 @@ void CDC_ProcessEcho_FS(void)
         (unsigned long)uxTaskGetStackHighWaterMark(sensorTaskHandle) * sizeof(StackType_t),
         (unsigned long)uxTaskGetStackHighWaterMark(buzzerTaskHandle) * sizeof(StackType_t),
         (unsigned long)lcdTransferErrors, (unsigned long)lcdRecoveries, LCD_HasFault(),
-        (unsigned long)loraSpiErrors);
+        (unsigned long)loraSpiErrors, (unsigned long)Main_ResetCause);
       responsePrepared = 1;
     }
     if (!responsePrepared && !probePending && echoLength >= 5 && echoLength <= 8 &&

@@ -139,6 +139,9 @@ Button_t rightButton = {BTN4_GPIO_Port, BTN4_Pin, eButton_State_Idle, 0, 0, 0}; 
 Button_t onButton = {BTN2_GPIO_Port, BTN2_Pin, eButton_State_Idle, 0, 0, 0};     ///< ON (PA8).
 Button_t offButton = {BTN5_GPIO_Port, BTN5_Pin, eButton_State_Idle, 0, 0, 0};    ///< OFF (PC7), wakes from STOP.
 SystemInfo_t systemInfo;                  ///< Runtime state of the remote.
+/** RCC_CSR reset flags of this boot, bits 31..24 >> 24: 0x80 LPWR, 0x40 WWDG, 0x20 IWDG,
+    0x10 software (NVIC_SystemReset), 0x08 power-on/brown-out, 0x04 NRST pin. */
+uint32_t Main_ResetCause;
 DeviceInfo_t devicesInfo[MAXIMUM_DEVICE]; ///< Paired devices, indexed by device id.
 MotorData_t motorsData[MAXIMUM_MOTOR];    ///< Motor runtime state, indexed like storageData.motors.
 LoRa sLoRaCtrl;                           ///< LoRa radio driver state.
@@ -198,6 +201,9 @@ int main(void)
   SCB->VTOR = 0x08008000u;
   __DSB();
   __ISB();
+  /* Why this boot happened (USB DIAG RESET=); cleared so the next boot shows its own cause. */
+  Main_ResetCause = RCC->CSR >> 24;
+  RCC->CSR |= RCC_CSR_RMVF;
 
   /* USER CODE END 1 */
 
@@ -1313,9 +1319,10 @@ static int8_t storePairedDevice(void)
   memset(&storageData.devices[slot], 0, sizeof(storageData.devices[slot]));
   storageData.devices[slot].factoryInfo = systemInfo.foundDevice;
   storageData.devices[slot].nodeId = systemInfo.pairNodeId;
-  Link_SetAutoStatus(slot, 0); /* Also refreshes the link-settings checksum. */
-  /* The slave resets its own alarm/auto-status settings to 0 when it accepts
-     CMD_CONFIG_CONNECTION (Lora_device), matching these defaults. */
+  Link_SetAutoStatus(slot, LINK_DEFAULT_AUTO_STATUS_SECONDS); /* Also refreshes the link-settings checksum. */
+  /* The slave resets its alarm settings to 0 and its auto status to 15 s when it
+     accepts CMD_CONFIG_CONNECTION (Lora_device), matching these defaults; the
+     config sent after pairing (KI-10) carries them too. */
   systemInfo.configSavePending = TRUE;
   return slot;
 }
