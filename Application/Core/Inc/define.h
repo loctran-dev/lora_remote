@@ -230,6 +230,8 @@ typedef struct SystemStorageData_t
     uint16_t linkTimeout;                      ///< Silence before a device is probed [s].
     uint16_t autoStatusPeriod[MAXIMUM_DEVICE]; ///< Auto-status period per device [s].
     uint8_t linkCrc;                           ///< Util_CalculateCRC() of the link settings.
+    /* Appended after the first CFG3 layout (KI-22); a shorter CFG3 block loads with "Default". */
+    char deviceNames[MAXIMUM_DEVICE][20]; ///< Display name per device slot, NUL-terminated.
 } SystemStorageData_t;
 #pragma pack()
 

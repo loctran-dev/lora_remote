@@ -143,11 +143,13 @@ class UiConsistencyTests(h.FirmwareHarness):
         # Device 0 also drives module 1 (pool slot 20) named "Fan".
         self.put(self.mot(20,h.MOT_DEVICE),0);self.put(self.mot(20,h.MOT_MODULE),1)
         self.cpu.mem_write(self.mot(20,h.MOT_NAME),b'Fan\0')
+        self.name_device(0,'Tu dien 1')
         self.select(0,1)
         self.call('screen_dcs.o:init');self.call('screen_dcs.o:render')
-        self.assertIn(' M12.Fan',self.text.values())
+        self.assertEqual(self.text[9],'D1. Tu dien 1')            # KI-22: device row
+        self.assertEqual(self.text[13],'M2. Fan')                 # motor row, number per device
         self.call('screen_dms.o:init');self.call('screen_dms.o:render')
-        self.assertIn('M12 Info: Fan',self.text.values())
+        self.assertIn('D1 M2 Info: Fan',self.text.values())
         self.assertEqual(self.text[15],'2')
     def test_monitor_last_rx_uses_uptime_not_editable_wall_time(self):
         self.call('Link_ClockStep',61)
@@ -166,19 +168,20 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.call('screen_dvm.o:render');self.assertIn('17-20/20',self.text[20])
         self.assertEqual(self.text[1],'100%')
     def test_device_level_labels_have_no_module_digit(self):
-        # KI-6: "M<device>" for device rows and notices; "M<device><module>" only for a motor.
+        # KI-6/KI-22: "D<device>" for device rows and notices; a device row names the device.
         self.put(self.mot(20,h.MOT_DEVICE),0);self.put(self.mot(20,h.MOT_MODULE),1)   # device 0: 2 motors
         self.add(1);self.put(self.cfg(1,h.CFG_TYPE_CHAR),ord('M'))                  # device 1: 1 motor
         self.cpu.mem_write(self.mot(1,h.MOT_NAME),b'Pump\x00')
+        self.name_device(0,'Tu dien 1');self.name_device(1,'Gieng')
         self.call('screen_dvm.o:init');self.call('screen_dvm.o:render')
         rows=[t for t in self.text.values() if '[Visible]' in t]
-        self.assertIn('M1 [Visible] 2 motors',rows)
-        self.assertIn('M2 [Visible] Pump',rows)
+        self.assertIn('D1. Tu dien 1 [Visible] 2 motors',rows)
+        self.assertIn('D2. Gieng [Visible]',rows)
         self.put(self.dev(1,h.DEV_CONNECTION_ERROR),1)                               # device 1 lost its link
         self.put(h.symbol('connectionNotice')[0],1)
         self.cpu.mem_write(h.symbol('connectionNoticeTick')[0],struct.pack('<I',self.tick))
         self.call('screen_dcs.o:init');self.call('screen_dcs.o:render')
-        self.assertIn('M2',self.text.values())
+        self.assertEqual(self.text[10],'D2')                       # lost-link notice names the device
         self.assertNotIn('M21',self.text.values())
     def test_empty_battery_uses_frame_zero_and_unknown_voltage_is_not_100_percent(self):
         self.call('ScrnCommon_StatusBarCreate')

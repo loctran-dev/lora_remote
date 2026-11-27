@@ -1,5 +1,6 @@
 #include "lcd.h"
 #include "screens.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -202,6 +203,36 @@ const char *ScrnCommon_MotorName(uint8_t device, uint8_t module)
     const MotorStorageData_t *motor = Config_Motor(device, module);
 
     return motor ? motor->name : "Default";
+}
+
+/**
+ * @brief  Display name of a device (storageData.deviceNames, KI-22).
+ * @return Its stored name, or "Default" for a bad index.
+ */
+const char *ScrnCommon_DeviceName(uint8_t device)
+{
+    const char *name = Config_DeviceName(device);
+
+    return name ? name : "Default";
+}
+
+/**
+ * @brief  Device label "D<n>. <device name>", e.g. "D1. Tu dien 1".
+ * @param  text  Output buffer.
+ * @param  size  Its size.
+ */
+void ScrnCommon_DeviceLabel(char *text, uint32_t size, uint8_t device)
+{
+    snprintf(text, size, "D%u. %.19s", device + 1, ScrnCommon_DeviceName(device));
+}
+
+/**
+ * @brief  Motor label "M<module + 1>. <motor name>", e.g. "M2. Motor nuoc".
+ * @note   The motor number restarts at 1 on every device (KI-22).
+ */
+void ScrnCommon_MotorLabel(char *text, uint32_t size, uint8_t device, uint8_t module)
+{
+    snprintf(text, size, "M%u. %.19s", module + 1, ScrnCommon_MotorName(device, module));
 }
 
 /**

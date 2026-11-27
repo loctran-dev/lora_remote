@@ -109,8 +109,8 @@ static void render(void)
     {
         module = 0;
     }
-    snprintf(text, sizeof(text), "%c%u%u Info: %.19s", storageData.devices[id].factoryInfo.typeChar,
-        device->index + 1, module + 1, ScrnCommon_MotorName(id, module));
+    snprintf(text, sizeof(text), "D%u M%u Info: %.19s", device->index + 1, module + 1,
+        ScrnCommon_MotorName(id, module));
     UG_TextboxSetText(&window_1, 5, text);
     snprintf(text, sizeof(text), "0x%08lX", (unsigned long)storageData.devices[id].factoryInfo.serial);
     UG_TextboxSetText(&window_1, 7, text);

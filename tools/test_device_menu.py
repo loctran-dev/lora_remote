@@ -48,30 +48,31 @@ class DeviceMenuTests(MenuHarness):
         self.assertEqual([row[3][1] for row in rows], ["12.34 A", "30 s", "Yes", "No"])
         self.assertEqual([row[1][3] for row in rows], [1, 0, 0, 0])
 
-    def test_second_page_and_unused_fourth_row(self):
+    def test_second_page_with_both_names(self):
+        self.name_device(0, "Tu dien 1")
         self.advance(4)
         rows = self.render()
         self.assertEqual([row[3][0] for row in rows],
-                         ["Delete device", "Device name", "Auto status interval", ""])
-        self.assertEqual([row[3][1] for row in rows], ["No", "ABCDEFGHIJKLMNOPQRS", "2 s", ""])
-        self.assertIn((4, 7), [call[1][:2] for call in self.calls if call[0] == "ScrnCommon_SettingsMenuPage"])
+                         ["Delete device", "Motor name", "Auto status interval", "Device name"])
+        self.assertEqual([row[3][1] for row in rows], ["No", "ABCDEFGHIJKLMNOPQRS", "2 s", "Tu dien 1"])
+        self.assertIn((4, 8), [call[1][:2] for call in self.calls if call[0] == "ScrnCommon_SettingsMenuPage"])
 
-    def test_all_seven_editors_keep_selection_on_actual_cancel_path(self):
-        storage = bytes(self.cpu.mem_read(self.storage, 885))
+    def test_all_eight_editors_keep_selection_on_actual_cancel_path(self):
+        storage = bytes(self.cpu.mem_read(self.storage, harness.STORAGE_SIZE))
         device = bytes(self.cpu.mem_read(self.device, harness.DEVICE_STRIDE))
-        for position in range(7):
+        for position in range(8):
             self.call("screen_dss.o:centerClicked")
             self.assertEqual(self.get(harness.symbol("indexOfSettingMenu")[0]), position)
             self.call("screen_edss.o:rightPressed")
             rows = self.render()
             self.assertTrue(rows[position % 4][1][3])
             self.advance(1)
-        self.assertEqual(bytes(self.cpu.mem_read(self.storage, 885)), storage)
+        self.assertEqual(bytes(self.cpu.mem_read(self.storage, harness.STORAGE_SIZE)), storage)
         self.assertEqual(bytes(self.cpu.mem_read(self.device, harness.DEVICE_STRIDE)), device)
 
     def test_bounds_and_new_control_entry_reset(self):
         self.advance(20)
-        self.assertEqual([row[1][3] for row in self.render()], [0, 0, 1, 0])
+        self.assertEqual([row[1][3] for row in self.render()], [0, 0, 0, 1])
         self.call("ScrnDss_ResetSelection")
         self.call("screen_dss.o:init")
         self.assertTrue(self.render()[0][1][3])

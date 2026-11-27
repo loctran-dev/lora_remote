@@ -16,6 +16,7 @@
 #define ICON_BACKGROUND      0x0841
 #define LOCK_NOTICE_MS       3000u
 #define CONNECTION_NOTICE_MS 6000u
+#define TXB_ID_MOTOR         13   /* motor row under the device row (KI-22) */
 
 extern SystemInfo_t systemInfo;
 extern DeviceInfo_t devicesInfo[MAXIMUM_DEVICE];
@@ -140,6 +141,7 @@ static void init(void)
     DeviceInfo_t device;
     MotorData_t module;
     char title[30];
+    char motorTitle[30];
     char currentAText[20];
     char currentBText[20];
     char currentCText[20];
@@ -189,15 +191,16 @@ static void init(void)
     /* Title, RSSI and the three phase currents. */
     device = devicesInfo[systemInfo.curDevice];
     module = *ScrnCommon_CurrentMotorState();
-    snprintf(title, sizeof(title), " %c%u%u.%.19s", storageData.devices[device.index].factoryInfo.typeChar,
-        device.index + 1, systemInfo.curModule + 1,
-        ScrnCommon_MotorName(device.index, systemInfo.curModule));
+    ScrnCommon_DeviceLabel(title, sizeof(title), device.index);
+    ScrnCommon_MotorLabel(motorTitle, sizeof(motorTitle), device.index, systemInfo.curModule);
     sprintf(currentAText, "%5.2f A", module.phaseCurrent[0]);
     sprintf(currentBText, "%5.2f A", module.phaseCurrent[1]);
     sprintf(currentCText, "%5.2f A", module.phaseCurrent[2]);
     sprintf(rssiText, "%ddbm  ", device.rssi);
-    createLabel(&textbox_10, TXB_ID_9, 0, 20, 80, 37, title, C_DARK_SLATE_BLUE, C_WHITE, ALIGN_CENTER_LEFT);
-    createLabel(&textbox_11, TXB_ID_10, 80, 20, 127, 37, rssiText, C_DARK_SLATE_BLUE, C_GREEN, ALIGN_CENTER_RIGHT);
+    /* Device row (with the RSSI) and motor row (KI-22). */
+    createLabel(&textbox_10, TXB_ID_9, 0, 18, 80, 30, title, C_DARK_SLATE_BLUE, C_WHITE, ALIGN_CENTER_LEFT);
+    createLabel(&textbox_11, TXB_ID_10, 80, 18, 127, 30, rssiText, C_DARK_SLATE_BLUE, C_GREEN, ALIGN_CENTER_RIGHT);
+    createLabel(&textbox_14, TXB_ID_MOTOR, 0, 31, 127, 43, motorTitle, C_DARK_SLATE_BLUE, C_WHITE, ALIGN_CENTER_LEFT);
     createLabel(&textbox_6, TXB_ID_5, 80, 47, 123, 57, currentAText, C_BLACK, C_WHITE, ALIGN_CENTER_RIGHT);
     createLabel(&textbox_7, TXB_ID_6, 80, 61, 123, 71, currentBText, C_BLACK, C_WHITE, ALIGN_CENTER_RIGHT);
     createLabel(&textbox_8, TXB_ID_7, 80, 75, 123, 85, currentCText, C_BLACK, C_WHITE, ALIGN_CENTER_RIGHT);
@@ -219,6 +222,7 @@ static void render(void)
     DeviceInfo_t device;
     MotorData_t module;
     char title[30];
+    char motorTitle[30];
     char currentAText[20];
     char currentBText[20];
     char currentCText[20];
@@ -240,9 +244,8 @@ static void render(void)
     /* Title (or lock notice) and phase currents. */
     device = devicesInfo[systemInfo.curDevice];
     module = *ScrnCommon_CurrentMotorState();
-    snprintf(title, sizeof(title), " %c%u%u.%.19s", storageData.devices[device.index].factoryInfo.typeChar,
-        device.index + 1, systemInfo.curModule + 1,
-        ScrnCommon_MotorName(device.index, systemInfo.curModule));
+    ScrnCommon_DeviceLabel(title, sizeof(title), device.index);
+    ScrnCommon_MotorLabel(motorTitle, sizeof(motorTitle), device.index, systemInfo.curModule);
     sprintf(currentAText, "%5.2f A", module.phaseCurrent[0]);
     sprintf(currentBText, "%5.2f A", module.phaseCurrent[1]);
     sprintf(currentCText, "%5.2f A", module.phaseCurrent[2]);
@@ -253,6 +256,7 @@ static void render(void)
     UG_TextboxSetBackColor(&window_1, TXB_ID_9, lockNoticeActive ? C_RED : C_DARK_SLATE_BLUE);
     UG_TextboxSetText(&window_1, TXB_ID_9, lockNoticeActive ?
         (lockNoticePower == eMotor_PowerState_On ? "ON BLOCKED" : "OFF BLOCKED") : title);
+    UG_TextboxSetText(&window_1, TXB_ID_MOTOR, motorTitle);
     UG_TextboxSetText(&window_1, TXB_ID_5, currentAText);
     UG_TextboxSetText(&window_1, TXB_ID_6, currentBText);
     UG_TextboxSetText(&window_1, TXB_ID_7, currentCText);
@@ -286,7 +290,7 @@ static void render(void)
         }
         else
         {
-            snprintf(lost, sizeof(lost), "M%u", connectionNotice + 1); /* the device lost its link */
+            snprintf(lost, sizeof(lost), "D%u", connectionNotice + 1); /* the device lost its link */
             UG_TextboxSetBackColor(&window_1, TXB_ID_9, C_RED);
             UG_TextboxSetText(&window_1, TXB_ID_9, "NO STATUS");
             UG_TextboxSetText(&window_1, TXB_ID_10, lost);
@@ -301,7 +305,7 @@ static void render(void)
     }
     if (connectionNotice >= 0)
     {
-        snprintf(lost, sizeof(lost), "M%u", connectionNotice + 1);
+        snprintf(lost, sizeof(lost), "D%u", connectionNotice + 1);
         UG_TextboxSetForeColor(&window_1, TXB_ID_10, C_WHITE);
         UG_TextboxSetText(&window_1, TXB_ID_10, lost);
     }
@@ -680,7 +684,6 @@ static void createTimerScreen(void)
     UG_TEXTBOX *boxes[] = {&textbox_12, &textbox_13, &textbox_14, &textbox_15};
     char title[24];
     DeviceInfo_t *device;
-    char type;
     int x;
 
     /* Window, status bar and title. */
@@ -694,12 +697,7 @@ static void createTimerScreen(void)
     UG_WindowSetYEnd(&window_1, 159);
     ScrnCommon_StatusBarCreate();
     device = &devicesInfo[systemInfo.curDevice];
-    type = storageData.devices[device->index].factoryInfo.typeChar;
-    if (type < 32 || type > 126)
-    {
-        type = 'M';
-    }
-    snprintf(title, sizeof(title), "%c%u%u Timer", type, device->index + 1, systemInfo.curModule + 1);
+    snprintf(title, sizeof(title), "D%u M%u Timer", device->index + 1, systemInfo.curModule + 1);
     createText(&textbox_10, 9, 0, 20, 80, 37, title, DEFAULT_FONT, C_DARK_SLATE_BLUE);
     createText(&textbox_11, 10, 81, 20, 127, 37, adjustingScheduleValue ? "HH:MM" : "", DEFAULT_FONT,
         C_DARK_SLATE_BLUE);

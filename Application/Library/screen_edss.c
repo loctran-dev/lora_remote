@@ -16,6 +16,7 @@
 #define ITEM_DELETE          4
 #define ITEM_NAME            5
 #define ITEM_AUTO_STATUS     6
+#define ITEM_DEVICE_NAME     7
 
 #define SECONDS_DIGITS 4
 #define NAME_LENGTH    19
@@ -39,6 +40,8 @@ static void centerPressed(void);
 static void noAction(void);
 static void windowCallback(UG_MESSAGE *message);
 static uint8_t isSecondsItem(void);
+static uint8_t isNameItem(void);
+static char *nameBeingEdited(void);
 static MotorStorageData_t *currentConfig(void);
 static void createLabel(UG_TEXTBOX *box, uint8_t id, int x, int y, int xe, int ye, char *text,
     UG_COLOR background, uint8_t alignment);
@@ -83,8 +86,9 @@ static void init(void)
         "Block remote ON/OFF\nRemote commands only",
         "Hide from control UI\nUse manager to show",
         "Unpair on this remote\nHistory is retained",
-        "Device display name\nEdit one letter/box",
-        "Status interval (s)\n0 = status disabled"
+        "Motor display name\nEdit one letter/box",
+        "Status interval (s)\n0 = status disabled",
+        "Device display name\nEdit one letter/box"
     };
     MotorStorageData_t module;
     char title[40];
@@ -103,9 +107,8 @@ static void init(void)
     UG_WindowSetYEnd(&window_1, LCD_HEIGHT - 1);
     ScrnCommon_StatusBarCreate();
     module = *ScrnCommon_CurrentMotor();
-    snprintf(title, sizeof(title), " %c%u%u.%.19s-Set.",
-        storageData.devices[systemInfo.curDevice].factoryInfo.typeChar, systemInfo.curDevice + 1,
-        systemInfo.curModule + 1, module.name);
+    snprintf(title, sizeof(title), "D%u M%u. %.19s", systemInfo.curDevice + 1, systemInfo.curModule + 1,
+        module.name);
     createLabel(&textbox_6, TXB_ID_5, 0, 20, 127, 37, title, C_DARK_SLATE_BLUE, ALIGN_CENTER_LEFT);
 
     /* Editor for the selected item. */
@@ -139,16 +142,16 @@ static void init(void)
         createButtons(" Up", "Select", "Down ");
         createYesNo("Delete", 0);
     }
-    else if (indexOfSettingMenu == ITEM_NAME)
+    else if (isNameItem())
     {
         createButtons(" Inc", "Next", "Dec ");
-        createCaption("Device name");
-        createLabel(&textbox_8, TXB_ID_7, 15, 57, 120, 67, module.name, C_BLACK, ALIGN_CENTER);
+        createCaption(indexOfSettingMenu == ITEM_NAME ? "Motor name" : "Device name");
+        createLabel(&textbox_8, TXB_ID_7, 15, 57, 120, 67, nameBeingEdited(), C_BLACK, ALIGN_CENTER);
         indexOfEdittingValue = 0;
     }
 
     /* One box per character for the seconds and name editors. */
-    if (isSecondsItem() || indexOfSettingMenu == ITEM_NAME)
+    if (isSecondsItem() || isNameItem())
     {
         ScrnCommon_EditCharactersCreate(isSecondsItem() ? 6 : NAME_LENGTH);
         ScrnCommon_EditCharactersUpdate(indexOfEdittingValue);
@@ -171,7 +174,7 @@ static void init(void)
 
 static void render(void)
 {
-    if (isSecondsItem() || indexOfSettingMenu == ITEM_NAME)
+    if (isSecondsItem() || isNameItem())
     {
         ScrnCommon_EditCharactersUpdate(indexOfEdittingValue);
     }
@@ -199,7 +202,7 @@ static void leftClicked(void)
             UG_Update();
         }
     }
-    else if (indexOfSettingMenu == ITEM_NAME)
+    else if (isNameItem())
     {
         stepNameCharacter(1);
     }
@@ -224,7 +227,7 @@ static void rightClicked(void)
             selectYesNo(1);
         }
     }
-    else if (indexOfSettingMenu == ITEM_NAME)
+    else if (isNameItem())
     {
         stepNameCharacter(0);
     }
@@ -244,7 +247,7 @@ static void centerClicked(void)
             alarmThresholdCursorUpdate();
         }
     }
-    else if (indexOfSettingMenu == ITEM_NAME)
+    else if (isNameItem())
     {
         indexOfEdittingValue = (indexOfEdittingValue + 1) % NAME_LENGTH;
     }
@@ -324,7 +327,7 @@ static void centerPressed(void)
         }
         free(valueText);
     }
-    else if (indexOfSettingMenu == ITEM_NAME)
+    else if (isNameItem())
     {
         valueText = UG_TextboxGetText(&window_1, TXB_ID_7);
         strncpy(nameText, valueText, sizeof(nameText) - 1);
@@ -334,8 +337,9 @@ static void centerPressed(void)
             nameText[end - 1] = '\0';
         }
         free(valueText);
-        strncpy(currentConfig()->name, nameText, sizeof(currentConfig()->name) - 1);
-        currentConfig()->name[sizeof(currentConfig()->name) - 1] = '\0';
+        /* Both names are char[20]; a blank name is stored as "Default" by the next load. */
+        strncpy(nameBeingEdited(), nameText, sizeof(nameText) - 1);
+        nameBeingEdited()[sizeof(nameText) - 1] = '\0';
     }
     else
     {
@@ -356,7 +360,7 @@ static void centerPressed(void)
     {
         ScrnCommon_SaveDeviceSettings();
     }
-    if (indexOfSettingMenu == ITEM_NAME)
+    if (isNameItem())
     {
         ScrnCommon_SaveDeviceSettings();
     }
@@ -386,6 +390,17 @@ static void windowCallback(UG_MESSAGE *message)
 static uint8_t isSecondsItem(void)
 {
     return indexOfSettingMenu == ITEM_ALARM_DELAY || indexOfSettingMenu == ITEM_AUTO_STATUS;
+}
+
+/* Items 5 and 7 edit a name: the motor's or the device's (KI-22). */
+static uint8_t isNameItem(void)
+{
+    return indexOfSettingMenu == ITEM_NAME || indexOfSettingMenu == ITEM_DEVICE_NAME;
+}
+
+static char *nameBeingEdited(void)
+{
+    return indexOfSettingMenu == ITEM_DEVICE_NAME ? Config_DeviceName(systemInfo.curDevice) : currentConfig()->name;
 }
 
 static MotorStorageData_t *currentConfig(void)
@@ -627,10 +642,10 @@ static uint8_t applySelection(void)
     return old != value;
 }
 
-/* Items stored per motor (MotorConfig); delete and auto-status belong to the device. */
+/* Items stored per motor (MotorConfig); delete, auto-status and the device name belong to the device. */
 static uint8_t isMotorItem(uint8_t item)
 {
-    return item != ITEM_DELETE && item != ITEM_AUTO_STATUS;
+    return item != ITEM_DELETE && item != ITEM_AUTO_STATUS && item != ITEM_DEVICE_NAME;
 }
 
 /**

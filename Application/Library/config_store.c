@@ -5,6 +5,8 @@
 #include <string.h>
 
 #define CONFIG_MAGIC 0x33474643u /* "CFG3": SystemStorageData_t with the storageData.motors pool */
+/* CFG3 written before the device names were appended (KI-22); still loaded. */
+#define CONFIG_LENGTH_NO_NAMES offsetof(SystemStorageData_t, deviceNames)
 
 /* Header at the start of each slot; the payload follows it. */
 typedef struct
@@ -31,6 +33,7 @@ static MotorStorageData_t *takeMotorSlot(uint8_t device, uint8_t module);
 static void freeMotorSlot(MotorStorageData_t *motor);
 static void sanitize(void);
 static void sanitizeMotors(void);
+static void setDefaultDeviceName(uint8_t device);
 
 /**
  * @brief  Fill storageData from flash.
@@ -50,7 +53,9 @@ void Config_Load(void)
     activeSequence = 0;
     if (best >= 0)
     {
-        memcpy(&storageData, slotHeader(best) + 1, sizeof(storageData));
+        /* A block without device names leaves them empty; sanitize() names them "Default". */
+        memset(&storageData, 0, sizeof(storageData));
+        memcpy(&storageData, slotHeader(best) + 1, slotHeader(best)->length);
         activeSequence = slotHeader(best)->sequence;
     }
     else
@@ -196,11 +201,23 @@ uint8_t Config_AllocateMotors(uint8_t device, uint8_t count)
         return FALSE;
     }
     Config_FreeMotors(device);
+    setDefaultDeviceName(device);
     for (uint8_t module = 0; module < count; module++)
     {
         takeMotorSlot(device, module);
     }
     return TRUE;
+}
+
+/**
+ * @brief  Display name of a device.
+ * @param  device  Index in storageData.devices.
+ * @return Its name (editable, 19 characters), or NULL for a bad index.
+ * @note   Pairing (Config_AllocateMotors) resets it to "Default".
+ */
+char *Config_DeviceName(uint8_t device)
+{
+    return device < MAXIMUM_DEVICE ? storageData.deviceNames[device] : NULL;
 }
 
 /**
@@ -255,12 +272,14 @@ static const Config_SlotHeader_t *slotHeader(uint8_t slot)
     return (const Config_SlotHeader_t *)(slot ? CONFIG_SLOT_B : CONFIG_SLOT_A);
 }
 
-/* A slot is valid when it has the CFG3 magic and length and the payload matches its CRC. */
+/* A slot is valid when it has the CFG3 magic and length (with or without device names)
+   and the payload matches its CRC. */
 static uint8_t slotValid(uint8_t slot)
 {
     const Config_SlotHeader_t *header = slotHeader(slot);
 
-    return header->magic == CONFIG_MAGIC && header->length == sizeof(SystemStorageData_t) &&
+    return header->magic == CONFIG_MAGIC &&
+        (header->length == sizeof(SystemStorageData_t) || header->length == CONFIG_LENGTH_NO_NAMES) &&
         header->crc == Util_Crc32(header + 1, header->length);
 }
 
@@ -295,6 +314,16 @@ static void loadDefaults(void)
     {
         freeMotorSlot(&storageData.motors[slot]);
     }
+    for (uint8_t id = 0; id < MAXIMUM_DEVICE; id++)
+    {
+        setDefaultDeviceName(id);
+    }
+}
+
+static void setDefaultDeviceName(uint8_t device)
+{
+    memset(storageData.deviceNames[device], 0, sizeof(storageData.deviceNames[device]));
+    strcpy(storageData.deviceNames[device], "Default");
 }
 
 /* Claim a free slot for (device, module) with the default settings; NULL if the pool is full. */
@@ -348,6 +377,11 @@ static void sanitize(void)
     for (uint8_t id = 0; id < MAXIMUM_DEVICE; id++)
     {
         storageData.devices[id].deleted = storageData.devices[id].deleted != FALSE;
+        storageData.deviceNames[id][sizeof(storageData.deviceNames[id]) - 1] = '\0';
+        if (storageData.deviceNames[id][0] == '\0')
+        {
+            setDefaultDeviceName(id);
+        }
     }
     sanitizeMotors();
 }

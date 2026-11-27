@@ -7,7 +7,7 @@
 #include "config_store.h"
 #include "link_monitor.h"
 
-#define ITEM_COUNT    7
+#define ITEM_COUNT    8
 #define ROWS_PER_PAGE 4
 
 extern SystemInfo_t systemInfo;
@@ -54,8 +54,8 @@ static void init(void)
 
 static void render(void)
 {
-    char *labels[] = {"Low-current alarm", "Alarm delay", "Lock", "Hide", "Delete device", "Device name",
-                      "Auto status interval"};
+    char *labels[] = {"Low-current alarm", "Alarm delay", "Lock", "Hide", "Delete device", "Motor name",
+                      "Auto status interval", "Device name"};
     const MotorStorageData_t *module = ScrnCommon_CurrentMotor();
     uint8_t page = menuIndex / ROWS_PER_PAGE * ROWS_PER_PAGE;
     uint8_t item;
@@ -94,6 +94,9 @@ static void render(void)
                 break;
             case 6:
                 sprintf(value, "%u s", Link_GetAutoStatus(systemInfo.curDevice));
+                break;
+            case 7:
+                snprintf(value, sizeof(value), "%.19s", ScrnCommon_DeviceName(systemInfo.curDevice));
                 break;
             default:
                 break;

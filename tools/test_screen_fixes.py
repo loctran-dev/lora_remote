@@ -9,7 +9,8 @@ from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_PC, UC_ARM_REG_LR
 
 LONG_BEEP = 4                       # eBuzzer_Mode_LongBeep
-ITEM_THRESHOLD, ITEM_LOCK, ITEM_HIDE, ITEM_DELETE, ITEM_NAME, ITEM_AUTO = 0, 2, 3, 4, 5, 6
+ITEM_THRESHOLD, ITEM_LOCK, ITEM_HIDE, ITEM_DELETE, ITEM_NAME, ITEM_AUTO, ITEM_DEVICE_NAME = 0, 2, 3, 4, 5, 6, 7
+EDITED_TEXT = 0x2000C000            # where the hooked UG_TextboxGetText() returns the edited name
 CONNECTING, NO_ROOM = 3, 7          # PAIRING_STATE_...
 SAVE_PENDING = 62                   # SystemInfo_t offset of the "save configuration" flag
 
@@ -22,7 +23,7 @@ class ScreenFixTests(h.FirmwareHarness):
         self.beeps, self.switches = [], []
         self.connect_ok = 1
         names = ["Main_SetBuzzerMode", "ScrnCommon_Switch", "Main_ConnectToDevice", "Main_RestoreRadio",
-                 "Main_ScanNewDevice", "CmdHandler_SendCurrentModuleConfig"]
+                 "Main_ScanNewDevice", "CmdHandler_SendCurrentModuleConfig", "UG_TextboxGetText", "free"]
         hooks = {h.symbol(n)[0] & ~1: n for n in names}
 
         def intercept(cpu, address, size, data):
@@ -38,6 +39,8 @@ class ScreenFixTests(h.FirmwareHarness):
                 result = self.connect_ok
             elif name == "CmdHandler_SendCurrentModuleConfig":
                 result = 1
+            elif name == "UG_TextboxGetText":
+                result = EDITED_TEXT
             cpu.reg_write(UC_ARM_REG_R0, result)
             cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
         self.cpu.hook_add(UC_HOOK_CODE, intercept)
@@ -53,6 +56,31 @@ class ScreenFixTests(h.FirmwareHarness):
 
     def saved(self):
         return self.get(self.system + SAVE_PENDING)
+
+    # KI-22 ----------------------------------------------------------------
+    def save_name(self, item, text):
+        self.cpu.mem_write(EDITED_TEXT, text.encode() + b"\0")
+        self.edit(item)
+        self.call("screen_edss.o:centerPressed")
+
+    def name_of(self, address):
+        return bytes(self.cpu.mem_read(address, 20)).split(b"\0")[0].decode()
+
+    def test_device_and_motor_names_are_edited_separately(self):
+        self.cpu.mem_write(self.mot(0, h.MOT_NAME), b"Pump\0")
+        self.save_name(ITEM_DEVICE_NAME, "Tu dien 1          ")      # editor pads with spaces
+        self.assertEqual(self.name_of(self.storage + h.DEVICE_NAMES), "Tu dien 1")
+        self.assertEqual(self.name_of(self.mot(0, h.MOT_NAME)), "Pump")
+        self.save_name(ITEM_NAME, "Motor nuoc")
+        self.assertEqual(self.name_of(self.mot(0, h.MOT_NAME)), "Motor nuoc")
+        self.assertEqual(self.name_of(self.storage + h.DEVICE_NAMES), "Tu dien 1")
+        self.assertEqual(self.saved(), 1)
+
+    def test_device_name_opens_without_a_motor_slot(self):
+        self.select(0, 1)                                            # module 1 has no slot
+        self.put(h.symbol("screen_dss.o:menuIndex")[0], ITEM_DEVICE_NAME)
+        self.call("screen_dss.o:centerClicked")
+        self.assertEqual([s[0] for s in self.switches], [self.screen("editDeviceSettingScreen")])
 
     # KI-4 -----------------------------------------------------------------
     def test_motor_item_of_a_motor_without_a_slot_is_refused(self):

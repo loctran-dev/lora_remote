@@ -4,8 +4,8 @@ import struct
 import unittest
 
 import test_visibility as h
-from test_visibility import (CFG_DELETE, MOT_DEVICE, MOT_LOCK, MOT_MODULE, MOT_NAME, MOTOR_FREE, MOTOR_SLOTS,
-                             STORAGE_SIZE)
+from test_visibility import (CFG_DELETE, DEVICE_NAMES, MOT_DEVICE, MOT_LOCK, MOT_MODULE, MOT_NAME, MOTOR_FREE,
+                             MOTOR_SLOTS, NAMELESS_SIZE, STORAGE_SIZE)
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_PC, UC_ARM_REG_LR
 
@@ -109,6 +109,42 @@ class ConfigLoadTests(h.FirmwareHarness):
         self.assertEqual(bytes(self.cpu.mem_read(self.mot(self.motors(0)[0], MOT_NAME), 8)), b"Default\0")
         self.assertEqual(self.motors(5), {})
         self.assertEqual(self.free_slots(), MOTOR_SLOTS - 2)
+
+    # Device names (KI-22) -------------------------------------------------
+    def device_name(self, index):
+        return bytes(self.cpu.mem_read(self.storage + DEVICE_NAMES + index * 20, 20)).split(b"\0")[0].decode()
+
+    def test_cfg3_without_device_names_keeps_its_pairings(self):
+        self.fw("Config_Load")
+        self.put(self.cfg(3, CFG_DELETE), 0)
+        self.fw("Config_AllocateMotors", 3, 2)
+        self.put(self.storage, 9)                                       # net 9
+        payload = self.stored(0, NAMELESS_SIZE)                         # what the old firmware saved
+        header = struct.pack("<IHHII", 50, NAMELESS_SIZE, 0xFFFF, self.crc32(payload), CFG3)
+        self.cpu.mem_write(SLOT_A, b"\xff" * 2 * SLOT_SIZE)
+        self.cpu.mem_write(SLOT_B, header + payload)
+        self.reboot()
+        self.assertEqual(self.stored(0, 1), b"\x09")
+        self.assertEqual(sorted(self.motors(3)), [0, 1])
+        self.assertEqual([self.device_name(i) for i in (0, 3, 19)], ["Default"] * 3)
+        self.assertEqual(self.fw("Config_Save"), 0)                     # next save is the full size
+        self.assertEqual(struct.unpack("<H", bytes(self.cpu.mem_read(SLOT_A + 4, 2)))[0], STORAGE_SIZE)
+
+    def test_device_names_survive_a_reboot(self):
+        self.fw("Config_Load")
+        self.assertEqual(self.device_name(0), "Default")
+        self.name_device(2, "Tu dien 2")
+        self.name_device(4, "")                                         # blank: back to the default
+        self.assertEqual(self.fw("Config_Save"), 0)
+        self.reboot()
+        self.assertEqual([self.device_name(i) for i in (2, 4)], ["Tu dien 2", "Default"])
+
+    def test_pairing_resets_the_device_name(self):
+        self.fw("Config_Load")
+        self.put(self.cfg(1, CFG_DELETE), 0)
+        self.name_device(1, "Old name")
+        self.assertEqual(self.fw("Config_AllocateMotors", 1, 1) & 0xFF, 1)
+        self.assertEqual(self.device_name(1), "Default")
 
     def test_interrupted_save_keeps_the_previous_slot(self):
         self.fw("Config_Load")                                          # defaults -> A

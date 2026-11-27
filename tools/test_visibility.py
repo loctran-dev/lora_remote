@@ -49,7 +49,9 @@ CFG_NODE, CFG_SERIAL, CFG_TYPE, CFG_TYPE_CHAR, CFG_MODULES, CFG_DELETE = 0, 1, 5
 # MotorStorageData_t (packed), storageData.motors[40] at storage + 215: settings of one motor.
 MOTOR_BASE, MOTOR_STRIDE, MOTOR_SLOTS, MOTOR_FREE = 215, 32, 40, 0xFF
 MOT_DEVICE, MOT_MODULE, MOT_NAME, MOT_THRESHOLD, MOT_DELAY, MOT_LOCK, MOT_HIDE = 0, 1, 2, 22, 26, 30, 31
-STORAGE_SIZE = 1545       # sizeof(SystemStorageData_t)
+STORAGE_SIZE = 1945       # sizeof(SystemStorageData_t)
+DEVICE_NAMES = 1545       # storageData.deviceNames[20][20] (KI-22)
+NAMELESS_SIZE = 1545      # CFG3 written before the device names
 AUTO_STATUS = 1504        # storageData.autoStatusPeriod[]
 
 
@@ -63,7 +65,8 @@ class FirmwareHarness(unittest.TestCase):
                                "motors": {MOTOR_BASE}, "autoStatusSeconds": {5}, "autoStatusPeriod": {AUTO_STATUS},
                                "linkLost": {DEV_CONNECTION_ERROR}, "rssi": {DEV_RSSI},
                                "curDevice": {60}, "curModule": {61},
-                               "configSavePending": {62}, "devices": {15}}.items():
+                               "configSavePending": {62}, "devices": {15},
+                               "deviceNames": {DEVICE_NAMES}}.items():
             actual = {int(v) for v in re.findall(r"DW_AT_name " + field + r"\s+[^\n]*\n[^\n]*DW_AT_data_member_location[^\n]*DW_OP_plus_uconst (\d+)", dwarf)}
             if actual != offsets:
                 raise AssertionError(f"Changed layout {field}: {actual} != {offsets}")
@@ -117,6 +120,10 @@ class FirmwareHarness(unittest.TestCase):
         self.put(self.mot(index, MOT_DEVICE), index)
         self.put(self.mot(index, MOT_MODULE), 0)
         self.put(self.mot(index, MOT_HIDE), int(hidden))
+
+    def name_device(self, index, name):
+        """Set storageData.deviceNames[index]."""
+        self.cpu.mem_write(self.storage + DEVICE_NAMES + index * 20, name.encode().ljust(20, b"\0"))
 
     def select(self, index, module=0):
         self.put(self.system + 60, index)

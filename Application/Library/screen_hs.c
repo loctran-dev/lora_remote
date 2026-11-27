@@ -167,16 +167,23 @@ static void render(void)
     char text[64];
 
     ScrnCommon_StatusBarUpdate();
-    /* The list is per device, "M<device>"; a motor event names its motor, "M<device><module>". */
-    if (historyScreenMode == MODE_DETAIL && view(selected) && isMotorEvent(&view(selected)->event))
+    /* The list is per device, "D<device>. <name>"; a motor event names its motor, "D<device> M<module>". */
+    if (historyScreenMode == MODE_PICKER)
     {
-        snprintf(text, sizeof(text), "M%u%u Event", chosenDevice + 1,
+        strcpy(text, "Select device");
+    }
+    else if (historyScreenMode == MODE_LIST)
+    {
+        ScrnCommon_DeviceLabel(text, sizeof(text), chosenDevice);
+    }
+    else if (view(selected) && isMotorEvent(&view(selected)->event))
+    {
+        snprintf(text, sizeof(text), "D%u M%u Event", chosenDevice + 1,
             HIST_MODULE(view(selected)->event.flags) + 1);
     }
     else
     {
-        snprintf(text, sizeof(text), historyScreenMode == MODE_PICKER ? "Select device" : "M%u %s",
-            chosenDevice + 1, historyScreenMode == MODE_LIST ? "History" : "Event");
+        snprintf(text, sizeof(text), "D%u Event", chosenDevice + 1);
     }
     UG_TextboxSetText(&window_1, 5, text);
 
@@ -311,10 +318,10 @@ static void renderPicker(char *text, uint16_t size)
         {
             continue;
         }
-        snprintf(text, size, "M%u%s", id + 1,
+        snprintf(text, size, "D%u%s", id + 1,
             !storageData.devices[id].deleted && Config_DeviceHidden(id) ? " [Hidden]" : "");
         UG_TextboxSetText(&window_1, a, text);
-        UG_TextboxSetText(&window_1, b, storageData.devices[id].deleted ? "Removed device" : (char *)ScrnCommon_MotorName(id, 0)); /* kept by uGUI; storage or literal */
+        UG_TextboxSetText(&window_1, b, storageData.devices[id].deleted ? "Removed device" : (char *)ScrnCommon_DeviceName(id)); /* kept by uGUI; storage or literal */
         for (uint8_t cell = a; cell <= b; cell++)
         {
             UG_TextboxSetBackColor(&window_1, cell, id == chosenDevice ? C_DIM_GRAY : C_BLACK);
@@ -373,7 +380,7 @@ static void renderList(char *text, uint16_t size)
         /* Name the motor only when the device has several, so one-motor devices read as before. */
         if (multiMotor && isMotorEvent(&r->event))
         {
-            snprintf(text, size, "M%u%u %s %s > %s", chosenDevice + 1, HIST_MODULE(r->event.flags) + 1,
+            snprintf(text, size, "M%u %s %s > %s", HIST_MODULE(r->event.flags) + 1,
                 sourceName(r->event.source), powerName(r->event.before), powerName(r->event.after));
         }
         else
