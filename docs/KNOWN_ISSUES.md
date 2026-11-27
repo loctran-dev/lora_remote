@@ -102,30 +102,6 @@ to that commit.
 - Fix (proposed): report the lock of every motor (e.g. `LOCK=01` per module)
   or say "any motor locked".
 
-### KI-23: Slave (lora_device) changes needed for alarms
-
-- Type: work in the slave repo `lora_device`, needed by KI-17. Line numbers
-  refer to lora_device origin/main fbf5aae.
-- Where: `Application/Core/Src/main.c:672-680` (Motor_SendCurrentAlarm),
-  `:790-808` (raise/clear/repeat), `Application/Core/Inc/define.h:17-20`
-  (alarm codes), `Application/Library/communicationLora.h` (alarm payload).
-- Problems found:
-  - `sysInfo.alarmCode` is never assigned, so every CMD_ALARM_MESSAGE carries
-    code 0 (ALARM_NONE). The only alarm the slave detects is low current
-    (HIST_ERROR_LOW_CURRENT), and there is no code for it.
-  - `alarmTime` is set to the current time on every 15 s repeat, so the
-    remote cannot show when the alarm started.
-  - Nothing is sent when the alarm clears; only a HIST_CLEAR history record.
-  - `moduleIndex` is always 0 (fine while the slave drives one motor).
-- Fix (decided 2026-11-27, with KI-17 option A+C):
-  - Add ALARM_LOW_CURRENT and set `alarmCode` before sending; add
-    ALARM_CLEARED = 0x80 on both sides (remote Alarm_Name_e too).
-  - Keep the alarm start time and send it in every repeat.
-  - On clear, send CMD_ALARM_MESSAGE with ALARM_CLEARED for the module,
-    three times a few seconds apart (the message has no acknowledgement).
-  - Send the real module index once the slave drives several motors.
-  - Update the slave before the remote.
-
 ### KI-24: Only one remote per network
 
 - Type: feature request (2026-11-27). Design: docs/MULTI_REMOTE.md.
@@ -222,6 +198,40 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   waiting for a reply.
 
 ## Fixed
+
+### KI-23: Slave (lora_device) changes needed for alarms
+
+- Fixed: 2026-11-27, lora_device commit 2289931 "feat: alarm code, start
+  time and ALARM_CLEARED (remote KI-23)"; the remote side (ALARM_CLEARED in
+  Alarm_Name_e) is in "feat: alarm screen and alarm clearing (KI-17)".
+- How: Motor_AlarmTick() in the slave sets alarmCode = ALARM_LOW_CURRENT (4)
+  and alarmTime = the device time at raise, repeats every 15 s with that
+  start time, and on clear (current back or motor off) sends ALARM_CLEARED
+  (0x80) three times 5 s apart. moduleIndex stays 0 until the slave drives
+  several motors. Tested in lora_device test_current_alarm
+  (AlarmMessageTests); flashed on the bench slave (link OK afterwards).
+  A live low-current alarm on hardware is still to be checked.
+- Type: work in the slave repo `lora_device`, needed by KI-17. Line numbers
+  refer to lora_device origin/main fbf5aae.
+- Where: `Application/Core/Src/main.c:672-680` (Motor_SendCurrentAlarm),
+  `:790-808` (raise/clear/repeat), `Application/Core/Inc/define.h:17-20`
+  (alarm codes), `Application/Library/communicationLora.h` (alarm payload).
+- Problems found:
+  - `sysInfo.alarmCode` is never assigned, so every CMD_ALARM_MESSAGE carries
+    code 0 (ALARM_NONE). The only alarm the slave detects is low current
+    (HIST_ERROR_LOW_CURRENT), and there is no code for it.
+  - `alarmTime` is set to the current time on every 15 s repeat, so the
+    remote cannot show when the alarm started.
+  - Nothing is sent when the alarm clears; only a HIST_CLEAR history record.
+  - `moduleIndex` is always 0 (fine while the slave drives one motor).
+- Fix (decided 2026-11-27, with KI-17 option A+C):
+  - Add ALARM_LOW_CURRENT and set `alarmCode` before sending; add
+    ALARM_CLEARED = 0x80 on both sides (remote Alarm_Name_e too).
+  - Keep the alarm start time and send it in every repeat.
+  - On clear, send CMD_ALARM_MESSAGE with ALARM_CLEARED for the module,
+    three times a few seconds apart (the message has no acknowledgement).
+  - Send the real module index once the slave drives several motors.
+  - Update the slave before the remote.
 
 ### KI-22: Device control should show the device name and the motor name on separate rows
 
