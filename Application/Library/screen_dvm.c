@@ -122,7 +122,7 @@ static void render(void)
             motors += Config_Motor(managerIds[item], module) != NULL;
         }
         /* A device row: "D<device>. <device name> [state]", plus the motor count when it has several. */
-        snprintf(text, sizeof(text), motors > 1 ? "D%u. %.19s [%s] %u motors" : "D%u. %.19s [%s]",
+        snprintf(text, sizeof(text), motors > 1 ? "D%u.%.19s [%s] %u motors" : "D%u.%.19s [%s]",
             managerIds[item] + 1, ScrnCommon_DeviceName(managerIds[item]),
             Config_DeviceHidden(managerIds[item]) ? "Hidden" : "Visible", motors);
         UG_TextboxSetText(&window_1, id, text);

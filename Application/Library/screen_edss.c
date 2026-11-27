@@ -107,9 +107,20 @@ static void init(void)
     UG_WindowSetYEnd(&window_1, LCD_HEIGHT - 1);
     ScrnCommon_StatusBarCreate();
     module = *ScrnCommon_CurrentMotor();
-    snprintf(title, sizeof(title), "D%u M%u. %.19s", systemInfo.curDevice + 1, systemInfo.curModule + 1,
-        module.name);
-    createLabel(&textbox_6, TXB_ID_5, 0, 20, 127, 37, title, C_DARK_SLATE_BLUE, ALIGN_CENTER_LEFT);
+    /* Motor items name the motor, device items the device. */
+    ScrnCommon_TitleCreate(0, 20, 127, 37, C_DARK_SLATE_BLUE);
+    if (isMotorItem(indexOfSettingMenu))
+    {
+        ScrnCommon_MotorTag(title, sizeof(title), systemInfo.curDevice, systemInfo.curModule);
+        strcat(title, ".");
+        ScrnCommon_TitleSet("", title, module.name);
+    }
+    else
+    {
+        ScrnCommon_DeviceTag(title, sizeof(title), systemInfo.curDevice);
+        strcat(title, ".");
+        ScrnCommon_TitleSet("", title, ScrnCommon_DeviceName(systemInfo.curDevice));
+    }
 
     /* Editor for the selected item. */
     if (indexOfSettingMenu == ITEM_ALARM_THRESHOLD)

@@ -15,13 +15,11 @@
 #define DIGIT_BACKGROUND     0x2104
 #define ICON_BACKGROUND      0x0841
 #define LOCK_NOTICE_MS       3000u
-/* Title " D1|M2 <motor name>"; now and then " D1. <device name>" for a while.
-   The prefix box does not scroll; only the name box (TXB_ID_TITLE_NAME) does. */
+/* Title "D1.M2.<motor name>"; now and then "D1.<device name>" for a while
+   (tagged title: the "D1.M2." tag is coloured and fixed, only the name scrolls). */
 #define TITLE_MOTOR_MS       7000u
 #define TITLE_DEVICE_MS      4000u
-#define TXB_ID_TITLE_NAME    13
 #define TITLE_XE             80   /* the RSSI box starts here */
-#define TITLE_CHAR_WIDTH     6    /* DEFAULT_FONT */
 
 extern SystemInfo_t systemInfo;
 extern DeviceInfo_t devicesInfo[MAXIMUM_DEVICE];
@@ -62,8 +60,7 @@ static void centerPressed(void);
 static void bLeftPressed(void);
 static void bRightPressed(void);
 static void noAction(void);
-static void titleParts(char *prefix, char *name, uint32_t size, uint8_t device);
-static void titleShow(const char *prefix, const char *name);
+static void titleParts(char *tag, char *name, uint32_t size, uint8_t device);
 static void windowCallback(UG_MESSAGE *message);
 static void createLabel(UG_TEXTBOX *box, uint8_t id, int x, int y, int xe, int ye, char *text,
     UG_COLOR background, UG_COLOR foreground, uint8_t alignment);
@@ -180,12 +177,9 @@ static void init(void)
     sprintf(currentBText, "%5.2f A", module.phaseCurrent[1]);
     sprintf(currentCText, "%5.2f A", module.phaseCurrent[2]);
     sprintf(rssiText, "%ddbm  ", device.rssi);
-    /* One title row: fixed prefix + name; only a long name scrolls. */
-    createLabel(&textbox_10, TXB_ID_9, 0, 20, 40, 37, "", C_DARK_SLATE_BLUE, C_WHITE, ALIGN_CENTER_LEFT);
-    UG_TextboxSetScrollEnabled(&window_1, TXB_ID_9, 0);
-    createLabel(&textbox_14, TXB_ID_TITLE_NAME, 41, 20, TITLE_XE, 37, "", C_DARK_SLATE_BLUE, C_WHITE,
-        ALIGN_CENTER_LEFT);
-    titleShow(title, titleName);
+    /* One title row: coloured fixed tag + name; only a long name scrolls. */
+    ScrnCommon_TitleCreate(0, 20, TITLE_XE, 37, C_DARK_SLATE_BLUE);
+    ScrnCommon_TitleSet("", title, titleName);
     createLabel(&textbox_11, TXB_ID_10, 80, 20, 127, 37, rssiText, C_DARK_SLATE_BLUE, C_GREEN, ALIGN_CENTER_RIGHT);
     createLabel(&textbox_6, TXB_ID_5, 80, 47, 123, 57, currentAText, C_BLACK, C_WHITE, ALIGN_CENTER_RIGHT);
     createLabel(&textbox_7, TXB_ID_6, 80, 61, 123, 71, currentBText, C_BLACK, C_WHITE, ALIGN_CENTER_RIGHT);
@@ -237,9 +231,8 @@ static void render(void)
     {
         lockNoticeActive = 0;
     }
-    UG_TextboxSetBackColor(&window_1, TXB_ID_9, lockNoticeActive ? C_RED : C_DARK_SLATE_BLUE);
-    UG_TextboxSetBackColor(&window_1, TXB_ID_TITLE_NAME, lockNoticeActive ? C_RED : C_DARK_SLATE_BLUE);
-    titleShow(title, lockNoticeActive ?
+    ScrnCommon_TitleSetBackColor(lockNoticeActive ? C_RED : C_DARK_SLATE_BLUE);
+    ScrnCommon_TitleSet("", title, lockNoticeActive ?
         (lockNoticePower == eMotor_PowerState_On ? "ON BLOCKED" : "OFF BLOCKED") : titleName);
     UG_TextboxSetText(&window_1, TXB_ID_5, currentAText);
     UG_TextboxSetText(&window_1, TXB_ID_6, currentBText);
@@ -436,11 +429,11 @@ static void bRightPressed(void)
 }
 
 /*
- * Title of device control: " D1|M2 " + motor name (KI-22, user choice 2026-11-28),
- * and for TITLE_DEVICE_MS of every cycle " D1. " + device name. The cycle restarts
+ * Title of device control: tag "D1.M2." + motor name (KI-22, user choice 2026-11-28),
+ * and for TITLE_DEVICE_MS of every cycle tag "D1." + device name. The cycle restarts
  * with the motor title when another motor is selected.
  */
-static void titleParts(char *prefix, char *name, uint32_t size, uint8_t device)
+static void titleParts(char *tag, char *name, uint32_t size, uint8_t device)
 {
     uint32_t now = HAL_GetTick();
 
@@ -452,29 +445,15 @@ static void titleParts(char *prefix, char *name, uint32_t size, uint8_t device)
     }
     if ((now - titleCycleTick) % (TITLE_MOTOR_MS + TITLE_DEVICE_MS) >= TITLE_MOTOR_MS)
     {
-        snprintf(prefix, size, " D%u.", device + 1);
+        ScrnCommon_DeviceTag(tag, size, device);
         snprintf(name, size, "%.19s", ScrnCommon_DeviceName(device));
     }
     else
     {
-        snprintf(prefix, size, " D%u|M%u", device + 1, systemInfo.curModule + 1);
+        ScrnCommon_MotorTag(tag, size, device, systemInfo.curModule);
         snprintf(name, size, "%.19s", ScrnCommon_MotorName(device, systemInfo.curModule));
     }
-}
-
-/* Size the prefix box to its text (plus a space) and put the name box right after it. */
-static void titleShow(const char *prefix, const char *name)
-{
-    int16_t split = (int16_t)(strlen(prefix) + 1) * TITLE_CHAR_WIDTH;
-
-    if (split > TITLE_XE - TITLE_CHAR_WIDTH)
-    {
-        split = TITLE_XE - TITLE_CHAR_WIDTH;
-    }
-    UG_TextboxSetXRange(&window_1, TXB_ID_9, 0, split - 1);
-    UG_TextboxSetXRange(&window_1, TXB_ID_TITLE_NAME, split, TITLE_XE);
-    UG_TextboxSetText(&window_1, TXB_ID_9, (char *)prefix);
-    UG_TextboxSetText(&window_1, TXB_ID_TITLE_NAME, (char *)name);
+    strcat(tag, ".");
 }
 
 static void noAction(void)
@@ -701,8 +680,9 @@ static void createTimerScreen(void)
     UG_WindowSetYEnd(&window_1, 159);
     ScrnCommon_StatusBarCreate();
     device = &devicesInfo[systemInfo.curDevice];
-    snprintf(title, sizeof(title), "D%u M%u Timer", device->index + 1, systemInfo.curModule + 1);
-    createText(&textbox_10, 9, 0, 20, 80, 37, title, DEFAULT_FONT, C_DARK_SLATE_BLUE);
+    ScrnCommon_MotorTag(title, sizeof(title), device->index, systemInfo.curModule);
+    ScrnCommon_TitleCreate(0, 20, 80, 37, C_DARK_SLATE_BLUE);
+    ScrnCommon_TitleSet("", title, " Timer");
     createText(&textbox_11, 10, 81, 20, 127, 37, adjustingScheduleValue ? "HH:MM" : "", DEFAULT_FONT,
         C_DARK_SLATE_BLUE);
 

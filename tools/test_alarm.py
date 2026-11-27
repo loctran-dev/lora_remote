@@ -220,7 +220,7 @@ class AlarmTests(h.FirmwareHarness):
         self.assertEqual(self.buzzer[-1], ALARM_TONE)
         self.assertEqual(self.get(self.system + 68), RUN_ALARM)
         self.assertEqual(self.texts.get(8), "No link")
-        self.assertEqual(self.texts.get(7), "D2. ")                    # device label, no motor
+        self.assertEqual((self.texts.get(26), self.texts.get(27)), ("D2.", ""))  # device tag, no motor
         self.assertEqual(self.texts.get(9), "Since:")
 
     def test_ok_returns_to_the_device_which_shows_no_link(self):

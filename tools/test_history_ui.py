@@ -42,12 +42,14 @@ class HistoryUiTests(unittest.TestCase):
             self.assertEqual(len(self.beeps),1,name)
     def screen(self):
         return struct.unpack("<I",bytes(self.cpu.mem_read(h.symbol("currentScreen"),4)))[0]
+    def title(self):
+        return "".join(self.text.get(i,"") for i in (25,26,27))
     def name_device(self,index,name):
         self.cpu.mem_write(h.symbol("storageData")+1545+index*20,name.encode()+b"\0")
     def test_history_from_device_info_returns_to_control(self):
         self.hw.append();self.name_device(0,"Tu dien 1")
         self.assertEqual(self.call("ScrnHs_OpenDeviceHistory",0),1)
-        self.assertEqual(self.text[5],"D1. Tu dien 1")      # KI-22: the list is titled by the device
+        self.assertEqual(self.title(),"D1.Tu dien 1")       # KI-22: the list is titled by the device
         self.call("screen_hs.o:centerClicked");self.call("screen_hs.o:rightPressed")
         self.assertEqual(self.screen(),h.symbol("historyScreen"))  # Detail -> list stays in history.
         self.call("screen_hs.o:rightPressed")
@@ -56,7 +58,7 @@ class HistoryUiTests(unittest.TestCase):
         self.hw.append();self.open_list()
         self.call("screen_hs.o:rightPressed")
         self.assertEqual(self.screen(),h.symbol("historyScreen"))
-        self.assertEqual(self.text[5],"Select device")
+        self.assertEqual(self.title(),"Select device")
     def test_list_colours_by_action(self):
         # RGB565: ON green, OFF chocolate brown, other actions white. Newest record is row 0.
         for action in (3,2,1):self.hw.append(action=action)
@@ -67,18 +69,20 @@ class HistoryUiTests(unittest.TestCase):
     def test_one_motor_device_list_and_detail_read_as_before(self):
         self.hw.append()
         self.assertEqual(self.call("ScrnHs_OpenDeviceHistory",0),1)
-        self.assertFalse(self.text[8].startswith("M1"))   # no motor prefix with one motor
+        self.assertTrue(self.text[7].endswith(" M1"),self.text[7])   # motor at the right, also with one motor
+        self.assertFalse(self.text[8].startswith("M1"))
         self.call("screen_hs.o:centerClicked")
-        self.assertEqual(self.text[5],"D1 M1 Event")        # module bits clear = module 0
+        self.assertEqual(self.title(),"Event - D1.M1")      # module bits clear = module 0
     def test_motor_of_each_event_is_shown_when_the_device_has_several(self):
         # KI-12: HistoryEvent.flags bits 1..3 carry the module.
         motors=h.symbol("storageData")+215
         self.cpu.mem_write(motors+20*32,b"\x00\x01Fan\x00")  # device 0 also drives module 1
         self.hw.append(flags=2*1)                           # OFF on module 1 (newest = row 0)
         self.assertEqual(self.call("ScrnHs_OpenDeviceHistory",0),1)
-        self.assertTrue(self.text[8].startswith("M2 "),self.text[8])   # KI-22: motor number per device
+        self.assertTrue(self.text[7].endswith(" M2"),self.text[7])    # KI-22: motor number per device
+        self.assertEqual(len(self.text[7]),20)                          # right-aligned in the row
         self.call("screen_hs.o:centerClicked")
-        self.assertEqual(self.text[5],"D1 M2 Event")
+        self.assertEqual(self.title(),"Event - D1.M2")
     def test_menu_picker_list_details_and_back_preserve_selection(self):
         for i in range(3):self.hw.append()
         self.open_list()

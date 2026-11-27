@@ -14,6 +14,7 @@
 
 #define ROWS_PER_PAGE 4
 #define DETAIL_FIELDS 6
+#define LIST_ROW_CHARS 20  /* list row box 4..123 in DEFAULT_FONT */
 
 extern SystemInfo_t systemInfo;
 extern DeviceInfo_t devicesInfo[MAXIMUM_DEVICE];
@@ -61,7 +62,6 @@ static void show(uint8_t id, uint8_t visible);
 static void rebuild(void);
 static void move(int8_t direction);
 static uint8_t isMotorEvent(const HistoryEvent *event);
-static uint8_t motorCount(uint8_t id);
 
 /* LEFT/RIGHT move, CENTER opens; hold RIGHT to go back, hold CENTER to refresh. */
 Screen_t historyScreen = {
@@ -149,7 +149,7 @@ static void init(void)
     }
 
     /* Title, page indicator and eight content lines. */
-    createText(5, 0, 20, 77, 37, "", C_DARK_SLATE_BLUE);
+    ScrnCommon_TitleCreate(0, 20, 77, 37, C_DARK_SLATE_BLUE);
     createText(6, 78, 20, 127, 37, "", C_DARK_SLATE_BLUE);
     UG_TextboxSetAlignment(&window_1, 6, ALIGN_CENTER_RIGHT);
     for (uint8_t i = 0; i < 8; i++)
@@ -167,25 +167,29 @@ static void render(void)
     char text[64];
 
     ScrnCommon_StatusBarUpdate();
-    /* The list is per device, "D<device>. <name>"; a motor event names its motor, "D<device> M<module>". */
+    /* The list is per device, "D1.<name>"; an event names its motor, "Event - D1.M2", or "Event - D1". */
     if (historyScreenMode == MODE_PICKER)
     {
-        strcpy(text, "Select device");
+        ScrnCommon_TitleSet("Select device", "", "");
     }
     else if (historyScreenMode == MODE_LIST)
     {
-        ScrnCommon_DeviceLabel(text, sizeof(text), chosenDevice);
-    }
-    else if (view(selected) && isMotorEvent(&view(selected)->event))
-    {
-        snprintf(text, sizeof(text), "D%u M%u Event", chosenDevice + 1,
-            HIST_MODULE(view(selected)->event.flags) + 1);
+        ScrnCommon_DeviceTag(text, sizeof(text), chosenDevice);
+        strcat(text, ".");
+        ScrnCommon_TitleSet("", text, ScrnCommon_DeviceName(chosenDevice));
     }
     else
     {
-        snprintf(text, sizeof(text), "D%u Event", chosenDevice + 1);
+        if (view(selected) && isMotorEvent(&view(selected)->event))
+        {
+            ScrnCommon_MotorTag(text, sizeof(text), chosenDevice, HIST_MODULE(view(selected)->event.flags));
+        }
+        else
+        {
+            ScrnCommon_DeviceTag(text, sizeof(text), chosenDevice);
+        }
+        ScrnCommon_TitleSet("Event - ", text, "");
     }
-    UG_TextboxSetText(&window_1, 5, text);
 
     if (historyScreenMode == MODE_PICKER)
     {
@@ -325,7 +329,7 @@ static void renderPicker(char *text, uint16_t size)
         for (uint8_t cell = a; cell <= b; cell++)
         {
             UG_TextboxSetBackColor(&window_1, cell, id == chosenDevice ? C_DIM_GRAY : C_BLACK);
-            UG_TextboxSetForeColor(&window_1, cell, cell == b ? C_CYAN : C_WHITE);
+            UG_TextboxSetForeColor(&window_1, cell, cell == b ? C_CYAN : C_YELLOW);
             UG_TextboxSetScrollEnabled(&window_1, cell, id == chosenDevice);
         }
     }
@@ -339,7 +343,6 @@ static void renderList(char *text, uint16_t size)
     const HistoryRecord *r;
     RTC_TimeTypeDef time;
     RTC_DateTypeDef date;
-    uint8_t multiMotor = motorCount(chosenDevice) > 1;
 
     snprintf(text, size, "%u/%u", count ? selected / ROWS_PER_PAGE + 1 : 0, (count + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE);
     UG_TextboxSetText(&window_1, 6, text);
@@ -376,18 +379,23 @@ static void renderList(char *text, uint16_t size)
             snprintf(text, size, "%02u:%02u:%02u %s", time.Hours, time.Minutes, time.Seconds,
                 actionName(r->event.action));
         }
+        /* A motor event names its motor at the right end of the first line ("... M2"). */
+        if (isMotorEvent(&r->event))
+        {
+            uint32_t used = strlen(text);
+            char motor[6];
+
+            snprintf(motor, sizeof(motor), "M%u", HIST_MODULE(r->event.flags) + 1);
+            while (used + strlen(motor) < LIST_ROW_CHARS && used + 1 < size)
+            {
+                text[used++] = ' ';
+            }
+            text[used] = '\0';
+            strncat(text, motor, size - used - 1);
+        }
         UG_TextboxSetText(&window_1, a, text);
-        /* Name the motor only when the device has several, so one-motor devices read as before. */
-        if (multiMotor && isMotorEvent(&r->event))
-        {
-            snprintf(text, size, "M%u %s %s > %s", HIST_MODULE(r->event.flags) + 1,
-                sourceName(r->event.source), powerName(r->event.before), powerName(r->event.after));
-        }
-        else
-        {
-            snprintf(text, size, "%s %s > %s", r->event.source == HIST_MONITOR ? "Remote" : sourceName(r->event.source),
-                powerName(r->event.before), powerName(r->event.after));
-        }
+        snprintf(text, size, "%s %s > %s", r->event.source == HIST_MONITOR ? "Remote" : sourceName(r->event.source),
+            powerName(r->event.before), powerName(r->event.after));
         UG_TextboxSetText(&window_1, b, text);
         for (uint8_t cell = a; cell <= b; cell++)
         {
@@ -702,14 +710,4 @@ static uint8_t isMotorEvent(const HistoryEvent *event)
     return event->action >= HIST_ON && event->action <= HIST_CLEAR;
 }
 
-/* Motors of a device that have a settings slot. */
-static uint8_t motorCount(uint8_t id)
-{
-    uint8_t motors = 0;
 
-    for (uint8_t module = 0; module < MAXIMUM_MODULE; module++)
-    {
-        motors += Config_Motor(id, module) != NULL;
-    }
-    return motors;
-}

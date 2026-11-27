@@ -283,6 +283,16 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
 - The monitor shows 7 of those 9 rows and scrolls (2026-11-28): LEFT up,
   RIGHT down, CENTER opens the device history, hold RIGHT goes back; buttons
   "Up / Hist / Down".
+- Labels changed again 2026-11-28 (user review): no spaces, dot separated, the
+  tag in yellow (ScrnCommon_TitleCreate/TitleSet: lead, tag, rest boxes, only
+  the rest scrolls, 2 px left inset instead of a leading space):
+  control "D1.M2.<motor>" / "D1.<device>", timer "D1.M2 Timer", setup
+  "D1.M2 Setup", monitor "D1.M2 Info", editor "D1.M2.<motor>" (motor items)
+  or "D1.<device>" (device items), alarm screen "D1.M2.<motor>" / "D1.<device>",
+  history list "D1.<device>", detail "Event - D1.M2" / "Event - D1", picker
+  "D1" in yellow, device manager "D1.<name> [Visible]". Every motor event in
+  the history list shows "M<n>" at the right of its first line, also on
+  one-motor devices.
 - How: `storageData.deviceNames[20][20]` is appended after linkCrc (outside
   the link CRC). Config_Load still accepts a CFG3 slot of the old length
   (offsetof deviceNames) and names every device "Default"; the next save

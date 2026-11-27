@@ -220,14 +220,120 @@ const char *ScrnCommon_DeviceName(uint8_t device)
     return name ? name : "Default";
 }
 
-/**
- * @brief  Device label "D<n>. <device name>", e.g. "D1. Tu dien 1".
- * @param  text  Output buffer.
- * @param  size  Its size.
- */
-void ScrnCommon_DeviceLabel(char *text, uint32_t size, uint8_t device)
+/** @brief Device tag "D<n>", e.g. "D1" (shown in TITLE_TAG_COLOR). */
+void ScrnCommon_DeviceTag(char *text, uint32_t size, uint8_t device)
 {
-    snprintf(text, size, "D%u. %.19s", device + 1, ScrnCommon_DeviceName(device));
+    snprintf(text, size, "D%u", device + 1);
+}
+
+/** @brief Motor tag "D<n>.M<module + 1>", e.g. "D1.M2"; the motor number restarts on every device. */
+void ScrnCommon_MotorTag(char *text, uint32_t size, uint8_t device, uint8_t module)
+{
+    snprintf(text, size, "D%u.M%u", device + 1, module + 1);
+}
+
+/*
+ * Tagged title: three adjacent boxes "<lead><tag><rest>", e.g. "" "D1.M2." "Motor nuoc"
+ * or "Event - " "D1.M2" "". The tag is drawn in TITLE_TAG_COLOR; only the rest
+ * scrolls when it is too long. The lead box is TITLE_INSET px wider than its text
+ * (the panel hides the first columns), so the title never starts at x = 0.
+ * One title per window; the boxes use ids TITLE_ID_LEAD .. TITLE_ID_REST.
+ */
+#define TITLE_ID_LEAD   25
+#define TITLE_ID_TAG    26
+#define TITLE_ID_REST   27
+#define TITLE_INSET     2
+#define TITLE_CHAR      6       /* DEFAULT_FONT width */
+#define TITLE_TAG_COLOR C_YELLOW
+
+static UG_TEXTBOX titleLead;
+static UG_TEXTBOX titleTag;
+static UG_TEXTBOX titleRest;
+static int16_t titleXs;
+static int16_t titleXe;
+static uint8_t titleTagShown;
+
+static void titleBox(UG_TEXTBOX *box, uint8_t id, int16_t ys, int16_t ye, UG_COLOR bg, UG_COLOR fg)
+{
+    UG_TextboxCreate(&window_1, box, id, titleXs, ys, titleXe, ye);
+    UG_TextboxSetFont(&window_1, id, DEFAULT_FONT);
+    UG_TextboxSetText(&window_1, id, "");
+    UG_TextboxSetBackColor(&window_1, id, bg);
+    UG_TextboxSetForeColor(&window_1, id, fg);
+    UG_TextboxSetAlignment(&window_1, id, ALIGN_CENTER_LEFT);
+    UG_TextboxSetScrollEnabled(&window_1, id, id == TITLE_ID_REST);
+}
+
+/**
+ * @brief  Create the tagged title of the current window (see ScrnCommon_TitleSet()).
+ * @param  xs, ys, xe, ye  Area of the title row.
+ * @param  bg              Background colour.
+ */
+void ScrnCommon_TitleCreate(int16_t xs, int16_t ys, int16_t xe, int16_t ye, UG_COLOR bg)
+{
+    titleXs = xs;
+    titleXe = xe;
+    titleBox(&titleLead, TITLE_ID_LEAD, ys, ye, bg, C_WHITE);
+    titleBox(&titleTag, TITLE_ID_TAG, ys, ye, bg, TITLE_TAG_COLOR);
+    titleBox(&titleRest, TITLE_ID_REST, ys, ye, bg, C_WHITE);
+    UG_TextboxSetAlignment(&window_1, TITLE_ID_LEAD, ALIGN_CENTER_RIGHT);
+    titleTagShown = 1;
+    ScrnCommon_TitleSet("", "", "");
+}
+
+/**
+ * @brief  Set the tagged title: lead (white), tag (TITLE_TAG_COLOR), rest (white, scrolls).
+ * @note   Cheap to call on every render: boxes are only redrawn when something changed.
+ */
+void ScrnCommon_TitleSet(const char *lead, const char *tag, const char *rest)
+{
+    int16_t x = titleXs + TITLE_INSET + (int16_t)strlen(lead) * TITLE_CHAR;
+    int16_t tagEnd = x + (int16_t)strlen(tag) * TITLE_CHAR;
+
+    if (x > titleXe)
+    {
+        x = titleXe;
+    }
+    if (tagEnd > titleXe)
+    {
+        tagEnd = titleXe;
+    }
+    UG_TextboxSetXRange(&window_1, TITLE_ID_LEAD, titleXs, x - 1);
+    UG_TextboxSetText(&window_1, TITLE_ID_LEAD, (char *)lead);
+    if (*tag)
+    {
+        UG_TextboxSetXRange(&window_1, TITLE_ID_TAG, x, tagEnd - 1);
+        UG_TextboxSetText(&window_1, TITLE_ID_TAG, (char *)tag);
+        if (!titleTagShown)
+        {
+            UG_TextboxShow(&window_1, TITLE_ID_TAG);
+            titleTagShown = 1;
+        }
+        x = tagEnd;
+    }
+    else
+    {
+        UG_TextboxSetText(&window_1, TITLE_ID_TAG, "");
+        if (titleTagShown)
+        {
+            UG_TextboxHide(&window_1, TITLE_ID_TAG);
+            titleTagShown = 0;
+        }
+    }
+    if (x > titleXe)
+    {
+        x = titleXe;
+    }
+    UG_TextboxSetXRange(&window_1, TITLE_ID_REST, x, titleXe);
+    UG_TextboxSetText(&window_1, TITLE_ID_REST, (char *)rest);
+}
+
+/** @brief Background of the whole tagged title (e.g. red for a notice). */
+void ScrnCommon_TitleSetBackColor(UG_COLOR bg)
+{
+    UG_TextboxSetBackColor(&window_1, TITLE_ID_LEAD, bg);
+    UG_TextboxSetBackColor(&window_1, TITLE_ID_TAG, bg);
+    UG_TextboxSetBackColor(&window_1, TITLE_ID_REST, bg);
 }
 
 /**
@@ -533,7 +639,8 @@ static void createSettingsMenu(char *title, uint8_t stacked)
     /* Window, status bar and title (with page indicator when stacked). */
     createWindow();
     ScrnCommon_StatusBarCreate();
-    createText(&textbox_6, 20, 0, 20, stacked ? 99 : 127, 37, title, C_DARK_SLATE_BLUE);
+    ScrnCommon_TitleCreate(0, 20, stacked ? 99 : 127, 37, C_DARK_SLATE_BLUE);
+    ScrnCommon_TitleSet(title, "", "");
     if (stacked)
     {
         createText(&textbox_17, 21, 100, 20, 127, 37, "", C_DARK_SLATE_BLUE);

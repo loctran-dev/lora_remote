@@ -66,9 +66,8 @@ static void init(void)
     UG_WindowSetXEnd(&window_1, 127);
     UG_WindowSetYEnd(&window_1, 159);
     ScrnCommon_StatusBarCreate();
-    createText(&textbox_6, 5, 0, 20, 127, 37, "Device info");
-    UG_TextboxSetBackColor(&window_1, 5, C_DARK_SLATE_BLUE);
-    UG_TextboxSetScrollEnabled(&window_1, 5, 1);
+    ScrnCommon_TitleCreate(0, 20, 127, 37, C_DARK_SLATE_BLUE);
+    ScrnCommon_TitleSet("Device info", "", "");
 
     /* Label/value rows. */
     for (uint8_t row = 0; row < VISIBLE_ROWS; row++)
@@ -108,7 +107,7 @@ static void render(void)
     ScrnCommon_StatusBarUpdate();
     if (id >= MAXIMUM_DEVICE || storageData.devices[id].deleted)
     {
-        UG_TextboxSetText(&window_1, 5, "No paired device");
+        ScrnCommon_TitleSet("No paired device", "", "");
         for (uint8_t row = 0; row < VISIBLE_ROWS; row++)
         {
             UG_TextboxSetText(&window_1, 6 + row * 2, (char *)names[firstItem + row]);
@@ -125,8 +124,8 @@ static void render(void)
     {
         module = 0;
     }
-    snprintf(text, sizeof(text), " D%u|M%u Info", device->index + 1, module + 1);
-    UG_TextboxSetText(&window_1, 5, text);
+    ScrnCommon_MotorTag(text, sizeof(text), device->index, module);
+    ScrnCommon_TitleSet("", text, " Info");
     /* Device. */
     snprintf(values[0], sizeof(values[0]), "%.19s", ScrnCommon_DeviceName(id));
     snprintf(values[1], sizeof(values[1]), "0x%08lX", (unsigned long)storageData.devices[id].factoryInfo.serial);

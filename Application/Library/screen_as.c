@@ -65,8 +65,7 @@ static void init(void)
     createText(&textbox_6, TXB_ID_5, 0, 20, 87, 37, " ALARM", C_RED);
     createText(&textbox_7, TXB_ID_6, 88, 20, 127, 37, "", C_RED);
     UG_TextboxSetAlignment(&window_1, TXB_ID_6, ALIGN_CENTER_RIGHT);
-    createText(&textbox_8, TXB_ID_7, 2, 44, 125, 55, "", C_BLACK);         /* motor */
-    UG_TextboxSetScrollEnabled(&window_1, TXB_ID_7, 1);
+    ScrnCommon_TitleCreate(0, 44, 125, 55, C_BLACK);                        /* D1.M2.<motor> */
     createText(&textbox_9, TXB_ID_8, 2, 62, 125, 73, "", C_BLACK);         /* alarm type */
     UG_TextboxSetForeColor(&window_1, TXB_ID_8, C_YELLOW);
     createText(&textbox_10, TXB_ID_9, 2, 82, 125, 93, "Started:", C_BLACK);
@@ -106,14 +105,16 @@ static void render(void)
     UG_TextboxSetText(&window_1, TXB_ID_6, text);
     if (link)
     {
-        ScrnCommon_DeviceLabel(text, sizeof(text), entry->device);
+        ScrnCommon_DeviceTag(text, sizeof(text), entry->device);
+        strcat(text, ".");
+        ScrnCommon_TitleSet("", text, ScrnCommon_DeviceName(entry->device));
     }
     else
     {
-        snprintf(text, sizeof(text), "D%u M%u. %.19s", entry->device + 1, entry->module + 1,
-            ScrnCommon_MotorName(entry->device, entry->module));
+        ScrnCommon_MotorTag(text, sizeof(text), entry->device, entry->module);
+        strcat(text, ".");
+        ScrnCommon_TitleSet("", text, ScrnCommon_MotorName(entry->device, entry->module));
     }
-    UG_TextboxSetText(&window_1, TXB_ID_7, text);
     UG_TextboxSetText(&window_1, TXB_ID_8, link ? "No link" : (char *)alarmName(motor ? motor->alarmCode : 0));
     UG_TextboxSetText(&window_1, TXB_ID_9, link ? "Since:" : "Started:");
     if (start < 1704067200u)

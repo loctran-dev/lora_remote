@@ -71,6 +71,9 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.cpu.emu_start(h.symbol(name)[0]|1,stop,count=2000000)
         self.assertEqual(self.cpu.reg_read(UC_ARM_REG_PC),stop)
         return self.cpu.reg_read(UC_ARM_REG_R0)
+    def title(self):
+        """Tagged title: lead + tag + rest (ids 25..27)."""
+        return ''.join(self.text.get(i,'') for i in (25,26,27))
     def header(self):
         self.assertEqual(self.rect[('UG_TextboxCreate',0)],(0,0,50,15))
         self.assertEqual(self.rect[('UG_TextboxCreate',1)],(104,0,127,15))
@@ -132,7 +135,8 @@ class UiConsistencyTests(h.FirmwareHarness):
                         self.assertLess(self.rect[('UG_TextboxCreate',label)][2],self.rect[('UG_TextboxCreate',value)][0])
     def test_monitor_full_serial_and_columns_fit(self):
         self.call('screen_dms.o:init');self.call('screen_dms.o:render')
-        self.assertEqual(self.text[5],' D1|M1 Info')
+        self.assertEqual((self.title(),self.text[26]),('D1.M1 Info','D1.M1'))  # tag coloured
+        self.assertEqual(self.color[26],0xFFE0)                    # C_YELLOW
         self.assertEqual([self.text[i] for i in (2,3,4)],['Up','Hist','Down'])
         self.assertEqual([self.text[label] for label in range(6,20,2)],
                          ['Device','Serial','Node','Type','Modules','RSSI','Last RX'])  # device first
@@ -158,12 +162,12 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.name_device(0,'Tu dien 1')
         self.select(0,1)
         self.call('screen_dcs.o:init');self.call('screen_dcs.o:render')
-        self.assertEqual((self.text[9],self.text[13]),(' D1|M2','Fan'))  # fixed prefix, name box
-        for tick,title in [(7000,(' D1.','Tu dien 1')),(10999,(' D1.','Tu dien 1')),(11000,(' D1|M2','Fan'))]:
+        self.assertEqual((self.text[26],self.text[27]),('D1.M2.','Fan'))  # fixed tag, name box
+        for tick,title in [(7000,('D1.','Tu dien 1')),(10999,('D1.','Tu dien 1')),(11000,('D1.M2.','Fan'))]:
             self.tick=tick;self.call('screen_dcs.o:render')
-            self.assertEqual((self.text[9],self.text[13]),title)  # device name now and then
+            self.assertEqual((self.text[26],self.text[27]),title)  # device name now and then
         self.call('screen_dms.o:init');self.call('screen_dms.o:render')
-        self.assertEqual(self.text[5],' D1|M2 Info')
+        self.assertEqual(self.title(),'D1.M2 Info')
         self.assertEqual(self.text[7],'Tu dien 1')
         for _ in range(2):
             self.call('screen_dms.o:rightClicked');self.call('screen_dms.o:render')
@@ -192,13 +196,13 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.name_device(0,'Tu dien 1');self.name_device(1,'Gieng')
         self.call('screen_dvm.o:init');self.call('screen_dvm.o:render')
         rows=[t for t in self.text.values() if '[Visible]' in t]
-        self.assertIn('D1. Tu dien 1 [Visible] 2 motors',rows)
-        self.assertIn('D2. Gieng [Visible]',rows)
+        self.assertIn('D1.Tu dien 1 [Visible] 2 motors',rows)
+        self.assertIn('D2.Gieng [Visible]',rows)
         self.put(self.dev(1,h.DEV_CONNECTION_ERROR),1)                               # device 1 lost its link
         self.put(self.dev(1,0),1)                                                    # devicesInfo[1].index, set at boot
         self.select(1)
         self.call('screen_dcs.o:init');self.call('screen_dcs.o:render')
-        self.assertEqual((self.text[9],self.text[13]),(' D2|M1','Pump'))  # the title stays
+        self.assertEqual((self.text[26],self.text[27]),('D2.M1.','Pump'))  # the title stays
         self.assertEqual(self.text[10],'!Error  ')                 # as before, until the device answers
         self.assertNotIn('M21',self.text.values())
     def test_empty_battery_uses_frame_zero_and_unknown_voltage_is_not_100_percent(self):

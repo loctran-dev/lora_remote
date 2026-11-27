@@ -149,7 +149,7 @@ class SettingsLayoutTests(MenuHarness):
             if row < 3:
                 self.assertLess(value[3], boxes[8 + row * 2][1])
         self.assertNotIn(14, boxes)  # Four two-line rows, no fifth stale row.
-        self.assertLess(boxes[20][2], boxes[21][0])  # Header / page counter.
+        self.assertEqual(boxes[21][0], 100)  # Page counter right of the tagged title (0..99).
 
     def test_page_counter_and_clear_cover_both_text_lines(self):
         self.create()
@@ -181,8 +181,8 @@ class SettingsLayoutTests(MenuHarness):
         self.create()
         self.call("ScrnCommon_SettingsMenuBegin", 4)
         self.call("ScrnCommon_SettingsMenuRow", 3, 0, 0)
-        hidden = [call[1][1] for call in self.calls if call[0] == "UG_TextboxHide"]
-        self.assertEqual(hidden, [12, 13])
+        hidden = [call[1][1] for call in self.calls if call[0] == "UG_TextboxHide" and call[1][1] < 25]
+        self.assertEqual(hidden, [12, 13])                     # (25..27: the title's empty tag)
         self.cpu.mem_write(0x20008000, b"Hide\0")
         self.cpu.mem_write(0x20008100, b"No\0")
         self.call("ScrnCommon_SettingsMenuBegin", 0)
