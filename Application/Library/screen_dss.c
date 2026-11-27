@@ -49,7 +49,10 @@ void ScrnDss_ResetSelection(void)
 static void init(void)
 {
     /* Keep the row/page on editor return; reset only on fresh control entry. */
-    ScrnCommon_SettingsMenuCreateStacked("Device setup");
+    char title[24];
+
+    snprintf(title, sizeof(title), " D%u/M%u Setup", systemInfo.curDevice + 1, systemInfo.curModule + 1);
+    ScrnCommon_SettingsMenuCreateStacked(title);
 }
 
 static void render(void)

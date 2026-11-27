@@ -146,8 +146,10 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.name_device(0,'Tu dien 1')
         self.select(0,1)
         self.call('screen_dcs.o:init');self.call('screen_dcs.o:render')
-        self.assertEqual(self.text[9],'D1. Tu dien 1')            # KI-22: device row
-        self.assertEqual(self.text[13],'M2. Fan')                 # motor row, number per device
+        self.assertEqual(self.text[9],' D1/M2 Fan')                # one title row: device/motor
+        for tick,title in [(7000,' D1. Tu dien 1'),(10999,' D1. Tu dien 1'),(11000,' D1/M2 Fan')]:
+            self.tick=tick;self.call('screen_dcs.o:render')
+            self.assertEqual(self.text[9],title)                   # device name now and then
         self.call('screen_dms.o:init');self.call('screen_dms.o:render')
         self.assertIn('D1 M2 Info: Fan',self.text.values())
         self.assertEqual(self.text[15],'2')
@@ -181,7 +183,7 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.put(self.dev(1,0),1)                                                    # devicesInfo[1].index, set at boot
         self.select(1)
         self.call('screen_dcs.o:init');self.call('screen_dcs.o:render')
-        self.assertEqual(self.text[9],'D2. Gieng')                 # the device row stays
+        self.assertEqual(self.text[9],' D2/M1 Pump')                # the title stays
         self.assertEqual(self.text[10],'!Error  ')                 # as before, until the device answers
         self.assertNotIn('M21',self.text.values())
     def test_empty_battery_uses_frame_zero_and_unknown_voltage_is_not_100_percent(self):

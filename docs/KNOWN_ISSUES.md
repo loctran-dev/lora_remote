@@ -267,6 +267,12 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
 ### KI-22: Device control should show the device name and the motor name on separate rows
 
 - Fixed: 2026-11-27, commit "feat: device names and D/M labels (KI-22)".
+- Changed 2026-11-28 (user review of the two-row title on the bench: first
+  letter clipped, device name ran into the RSSI): device control is back to one
+  title row, " D1/M2 <motor name>"; for 4 s of every 11 s it shows
+  " D1. <device name>" (the cycle restarts on another motor); long names
+  scroll. The device setup menu is titled " D1/M2 Setup". Commit
+  "fix: one-line D/M title on device control (KI-22)".
 - How: `storageData.deviceNames[20][20]` is appended after linkCrc (outside
   the link CRC). Config_Load still accepts a CFG3 slot of the old length
   (offsetof deviceNames) and names every device "Default"; the next save

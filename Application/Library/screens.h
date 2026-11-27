@@ -129,7 +129,6 @@ MotorData_t *ScrnCommon_CurrentMotorState(void);
 const char *ScrnCommon_MotorName(uint8_t device, uint8_t module);
 const char *ScrnCommon_DeviceName(uint8_t device);
 void ScrnCommon_DeviceLabel(char *text, uint32_t size, uint8_t device);
-void ScrnCommon_MotorLabel(char *text, uint32_t size, uint8_t device, uint8_t module);
 void ScrnCommon_SaveDeviceSettings(void);
 void ScrnCommon_SaveGeneralSettings(void);
 

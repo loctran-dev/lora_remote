@@ -15,7 +15,9 @@
 #define DIGIT_BACKGROUND     0x2104
 #define ICON_BACKGROUND      0x0841
 #define LOCK_NOTICE_MS       3000u
-#define TXB_ID_MOTOR         13   /* motor row under the device row (KI-22) */
+/* Title " D1/M2 <motor name>"; now and then " D1. <device name>" for a while. */
+#define TITLE_MOTOR_MS       7000u
+#define TITLE_DEVICE_MS      4000u
 
 extern SystemInfo_t systemInfo;
 extern DeviceInfo_t devicesInfo[MAXIMUM_DEVICE];
@@ -35,6 +37,11 @@ static uint32_t statusIconsKey;
 static DeviceInfo_t statusIconDevice;
 static MotorData_t statusIconModule;
 
+/* Title cycle: restarts when another motor is shown. */
+static uint32_t titleCycleTick;
+static uint8_t titleDevice = 0xFF;
+static uint8_t titleModule = 0xFF;
+
 /* Temporary notices in the title bar. */
 static volatile uint8_t lockNoticeActive;
 static volatile uint8_t lockNoticePower;
@@ -51,6 +58,7 @@ static void centerPressed(void);
 static void bLeftPressed(void);
 static void bRightPressed(void);
 static void noAction(void);
+static void titleText(char *text, uint32_t size, uint8_t device);
 static void windowCallback(UG_MESSAGE *message);
 static void createLabel(UG_TEXTBOX *box, uint8_t id, int x, int y, int xe, int ye, char *text,
     UG_COLOR background, UG_COLOR foreground, uint8_t alignment);
@@ -112,7 +120,6 @@ static void init(void)
     DeviceInfo_t device;
     MotorData_t module;
     char title[30];
-    char motorTitle[30];
     char currentAText[20];
     char currentBText[20];
     char currentCText[20];
@@ -162,16 +169,14 @@ static void init(void)
     /* Title, RSSI and the three phase currents. */
     device = devicesInfo[systemInfo.curDevice];
     module = *ScrnCommon_CurrentMotorState();
-    ScrnCommon_DeviceLabel(title, sizeof(title), device.index);
-    ScrnCommon_MotorLabel(motorTitle, sizeof(motorTitle), device.index, systemInfo.curModule);
+    titleText(title, sizeof(title), device.index);
     sprintf(currentAText, "%5.2f A", module.phaseCurrent[0]);
     sprintf(currentBText, "%5.2f A", module.phaseCurrent[1]);
     sprintf(currentCText, "%5.2f A", module.phaseCurrent[2]);
     sprintf(rssiText, "%ddbm  ", device.rssi);
-    /* Device row (with the RSSI) and motor row (KI-22). */
-    createLabel(&textbox_10, TXB_ID_9, 0, 18, 80, 30, title, C_DARK_SLATE_BLUE, C_WHITE, ALIGN_CENTER_LEFT);
-    createLabel(&textbox_11, TXB_ID_10, 80, 18, 127, 30, rssiText, C_DARK_SLATE_BLUE, C_GREEN, ALIGN_CENTER_RIGHT);
-    createLabel(&textbox_14, TXB_ID_MOTOR, 0, 31, 127, 43, motorTitle, C_DARK_SLATE_BLUE, C_WHITE, ALIGN_CENTER_LEFT);
+    /* One title row; a long name scrolls (uGUI textbox). */
+    createLabel(&textbox_10, TXB_ID_9, 0, 20, 80, 37, title, C_DARK_SLATE_BLUE, C_WHITE, ALIGN_CENTER_LEFT);
+    createLabel(&textbox_11, TXB_ID_10, 80, 20, 127, 37, rssiText, C_DARK_SLATE_BLUE, C_GREEN, ALIGN_CENTER_RIGHT);
     createLabel(&textbox_6, TXB_ID_5, 80, 47, 123, 57, currentAText, C_BLACK, C_WHITE, ALIGN_CENTER_RIGHT);
     createLabel(&textbox_7, TXB_ID_6, 80, 61, 123, 71, currentBText, C_BLACK, C_WHITE, ALIGN_CENTER_RIGHT);
     createLabel(&textbox_8, TXB_ID_7, 80, 75, 123, 85, currentCText, C_BLACK, C_WHITE, ALIGN_CENTER_RIGHT);
@@ -193,7 +198,6 @@ static void render(void)
     DeviceInfo_t device;
     MotorData_t module;
     char title[30];
-    char motorTitle[30];
     char currentAText[20];
     char currentBText[20];
     char currentCText[20];
@@ -214,8 +218,7 @@ static void render(void)
     /* Title (or lock notice) and phase currents. */
     device = devicesInfo[systemInfo.curDevice];
     module = *ScrnCommon_CurrentMotorState();
-    ScrnCommon_DeviceLabel(title, sizeof(title), device.index);
-    ScrnCommon_MotorLabel(motorTitle, sizeof(motorTitle), device.index, systemInfo.curModule);
+    titleText(title, sizeof(title), device.index);
     sprintf(currentAText, "%5.2f A", module.phaseCurrent[0]);
     sprintf(currentBText, "%5.2f A", module.phaseCurrent[1]);
     sprintf(currentCText, "%5.2f A", module.phaseCurrent[2]);
@@ -226,7 +229,6 @@ static void render(void)
     UG_TextboxSetBackColor(&window_1, TXB_ID_9, lockNoticeActive ? C_RED : C_DARK_SLATE_BLUE);
     UG_TextboxSetText(&window_1, TXB_ID_9, lockNoticeActive ?
         (lockNoticePower == eMotor_PowerState_On ? "ON BLOCKED" : "OFF BLOCKED") : title);
-    UG_TextboxSetText(&window_1, TXB_ID_MOTOR, motorTitle);
     UG_TextboxSetText(&window_1, TXB_ID_5, currentAText);
     UG_TextboxSetText(&window_1, TXB_ID_6, currentBText);
     UG_TextboxSetText(&window_1, TXB_ID_7, currentCText);
@@ -419,6 +421,32 @@ static void bRightPressed(void)
 {
     Main_SetBuzzerMode(eBuzzer_Mode_ShortBeep);
     Main_SetMotorPower(eMotor_PowerState_Off);
+}
+
+/*
+ * Title of device control: " D1/M2 <motor name>" (KI-22, user choice 2026-11-28),
+ * and for TITLE_DEVICE_MS of every cycle " D1. <device name>". The cycle restarts
+ * with the motor title when another motor is selected.
+ */
+static void titleText(char *text, uint32_t size, uint8_t device)
+{
+    uint32_t now = HAL_GetTick();
+
+    if (device != titleDevice || systemInfo.curModule != titleModule)
+    {
+        titleDevice = device;
+        titleModule = systemInfo.curModule;
+        titleCycleTick = now;
+    }
+    if ((now - titleCycleTick) % (TITLE_MOTOR_MS + TITLE_DEVICE_MS) >= TITLE_MOTOR_MS)
+    {
+        snprintf(text, size, " D%u. %.19s", device + 1, ScrnCommon_DeviceName(device));
+    }
+    else
+    {
+        snprintf(text, size, " D%u/M%u %.19s", device + 1, systemInfo.curModule + 1,
+            ScrnCommon_MotorName(device, systemInfo.curModule));
+    }
 }
 
 static void noAction(void)

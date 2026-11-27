@@ -227,15 +227,6 @@ void ScrnCommon_DeviceLabel(char *text, uint32_t size, uint8_t device)
 }
 
 /**
- * @brief  Motor label "M<module + 1>. <motor name>", e.g. "M2. Motor nuoc".
- * @note   The motor number restarts at 1 on every device (KI-22).
- */
-void ScrnCommon_MotorLabel(char *text, uint32_t size, uint8_t device, uint8_t module)
-{
-    snprintf(text, size, "M%u. %.19s", module + 1, ScrnCommon_MotorName(device, module));
-}
-
-/**
  * @brief  Commit device or motor settings edited in storageData.
  * @note   Flash is written later by systemTask (configSavePending).
  */
