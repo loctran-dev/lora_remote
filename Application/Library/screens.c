@@ -6,6 +6,7 @@
 #include "image_data.h"
 #include "main.h"
 #include "config_store.h"
+#include "alarm_monitor.h"
 
 #define EDIT_CHARACTERS_MAX 19
 
@@ -243,7 +244,17 @@ void ScrnCommon_StatusBarUpdate(void)
 {
     char time[8];
 
-    sprintf(time, "%02u:%02u", systemInfo.rtcTime.Hours, systemInfo.rtcTime.Minutes);
+    /* An alarm waits while an editor or pairing keeps the alarm screen closed (KI-17). */
+    if (Alarm_Count() && currentScreen != &alarmScreen)
+    {
+        strcpy(time, "ALARM");
+        UG_TextboxSetForeColor(&window_1, 0, C_RED);
+    }
+    else
+    {
+        sprintf(time, "%02u:%02u", systemInfo.rtcTime.Hours, systemInfo.rtcTime.Minutes);
+        UG_TextboxSetForeColor(&window_1, 0, C_WHITE);
+    }
     UG_TextboxSetText(&window_1, 0, time);
     ScrnCommon_UpdateBattery();
 }

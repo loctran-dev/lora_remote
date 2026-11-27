@@ -61,6 +61,8 @@ typedef enum Alarm_Name_e
     eAlarm_Name_LostInputPower,        ///< Supply input lost.
     eAlarm_Name_LostMotorPower,        ///< Motor power lost.
     eAlarm_Name_DiffMotorCurrentPhase, ///< Phase currents differ.
+    eAlarm_Name_LowCurrent,            ///< Current below the alarm threshold (slave KI-23).
+    eAlarm_Name_Cleared = 0x80,        ///< Not an alarm: the alarm of that module cleared (KI-17).
 } Alarm_Name_e;
 
 /** @brief Buzzer pattern, see Main_SetBuzzerMode(). */
@@ -115,9 +117,11 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t alarmReported;  ///< An alarm was reported.
-    Alarm_Name_e alarmCode; ///< Code of the last alarm.
-    uint32_t alarmDevTime;  ///< Device Unix time of the last alarm (device clock, not the remote's).
+    uint8_t alarmReported;       ///< An alarm is active; cleared by ALARM_CLEARED or the silence fallback (KI-17).
+    Alarm_Name_e alarmCode;      ///< Code of the active alarm.
+    uint32_t alarmDevTime;       ///< Device Unix time the alarm started (device clock, not the remote's).
+    uint32_t alarmRxTick;        ///< RTOS tick of the last CMD_ALARM_MESSAGE for this motor [ms].
+    uint32_t alarmAutoClearTick; ///< RTOS tick when the silence fallback cleared the alarm [ms]; 0 = never.
 
     Motor_PowerState_e pwrState; ///< Last reported power state.
     float phaseCurrent[3];       ///< Last reported phase currents [A].

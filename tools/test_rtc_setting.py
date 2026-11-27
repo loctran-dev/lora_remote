@@ -68,17 +68,17 @@ class RtcSettingTests(h.FirmwareHarness):
         self.assertEqual(self.writes,[])
     def test_rejects_active_timer_on_any_supported_module(self):
         self.add(0)
-        # Module 5 of device 0 in pool slot 39; autoOffTime offset 24, power state offset 8.
+        # Module 5 of device 0 in pool slot 39 (MotorData_t offsets from the harness).
         self.put(self.mot(39, h.MOT_DEVICE), 0)
         self.put(self.mot(39, h.MOT_MODULE), 5)
         base=self.state_of(39)
-        self.put(base+8,1)
-        self.cpu.mem_write(base+24,struct.pack("<I",1000))
+        self.put(base+h.ST_PWR,1)
+        self.cpu.mem_write(base+h.ST_OFF_TIME,struct.pack("<I",1000))
         self.assertEqual(self.call("Rtc_Set",self.stamp),2)
         self.assertEqual(self.writes,[])
     def test_motor_on_without_timer_is_not_changed_or_commanded(self):
         self.add(0)
-        self.put(self.state_of(0)+8,1)
+        self.put(self.state_of(0)+h.ST_PWR,1)
         before=bytes(self.cpu.mem_read(self.state_of(0),h.MODULE_STRIDE*h.MOTOR_SLOTS))
         self.assertEqual(self.call("Rtc_Set",self.stamp),0)
         self.assertEqual(bytes(self.cpu.mem_read(self.state_of(0),h.MODULE_STRIDE*h.MOTOR_SLOTS)),before)

@@ -98,7 +98,8 @@ extern Screen_t devicePairingScreen;       ///< Pairing (screen_dps.c).
 extern Screen_t generalSettingScreen;      ///< General setup menu (screen_gss.c).
 extern Screen_t editGeneralSettingScreen;  ///< Editor for one general setting (screen_egss.c).
 extern Screen_t dateTimeScreen;            ///< Date and time editor (screen_dts.c).
-extern Screen_t historyScreen;             ///< History (screen_hs.c).
+extern Screen_t historyScreen;
+extern Screen_t alarmScreen;               ///< Alarm details, acknowledged with CENTER (screen_as.c).             ///< History (screen_hs.c).
 /** @} */
 
 /** @name Screen state shared between screens (screen_*.c) */
@@ -163,6 +164,7 @@ void ScrnDcs_ShowConnectionError(uint8_t id);
 uint8_t ScrnDcs_IsScheduleEditing(void);
 void ScrnDss_ResetSelection(void);
 uint8_t ScrnEdss_CanEdit(uint8_t item);
+void ScrnAs_Open(void);
 void ScrnGss_ResetSelection(void);
 void ScrnHs_OpenHistory(void);
 uint8_t ScrnHs_OpenDeviceHistory(uint8_t deviceId);

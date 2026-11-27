@@ -54,60 +54,6 @@ to that commit.
 - Fix (proposed): track one request per motor (small array or queue), or
   refuse a new timer while Schedule_IsWaiting().
 
-### KI-17: Alarms are easy to miss and show no details (needs an alarm screen)
-
-- Where: `Application/Library/command_handlers.c:395-404` (handleAlarmMessage),
-  `Application/Library/power_sleep.c:86` (Power_WakeForError).
-- Problem: the alarm only turns the backlight on; the control screen keeps
-  the selected motor and shows no notice. A lost link has
-  ScrnDcs_ShowConnectionError(), an alarm has nothing similar.
-  `alarmReported` is set TRUE and never cleared.
-- Effect: while M11 is shown, an alarm on M12 lights the display with nothing
-  to say why. Once a motor reported an alarm it shows the alarm until reboot.
-  The control screen only shows "ALARM" and a triangle: `alarmCode` and
-  `alarmDevTime` are stored (command_handlers.c:403-404) but never displayed,
-  and there is no way to acknowledge an alarm.
-- Fix (decided 2026-11-27): an alarm screen.
-  - When a motor reports an alarm, open an alarm screen over the current one
-    with the details: the motor (`D1 M2. Motor nuoc`, see KI-22), the alarm
-    (lost input power / lost motor power / phase currents differ, from
-    `alarmCode`) and when it happened (`alarmDevTime`, device clock).
-  - The buzzer sounds continuously (`eBuzzer_Mode_AlarmLong`) while the
-    screen is open.
-  - CENTER acknowledges: buzzer off, the alarm screen closes.
-  - If the remote was on device control, it comes back showing the alarmed
-    motor (curDevice/curModule set to it); otherwise it returns to the
-    screen it was on.
-  - Several alarms: queue them and show them one by one; each CENTER
-    acknowledges the one on screen and opens the next.
-  - While an editor or pairing is open the remote does not switch screens:
-    the status bar shows "ALARM" and the buzzer sounds; the queued alarm
-    screen opens by itself once the user leaves the editor/pairing.
-  - Acknowledging only silences and closes the screen. `alarmReported` (the
-    "ALARM" status on the control screen) stays until the device reports the
-    alarm cleared.
-  - A hidden motor raises nothing: no screen, no buzzer, no status-bar text.
-  - Clearing `alarmReported` (decided 2026-11-27, option A+C):
-    - C (main): the slave sends CMD_ALARM_MESSAGE with the new code
-      ALARM_CLEARED (0x80) for that module when the alarm clears; the remote
-      clears `alarmReported` on it. Code 0 (ALARM_NONE) is never treated as
-      a clear: today's slave sends 0 for real alarms (see KI-23), so a
-      remote that read 0 as "cleared" would never show their alarms.
-    - A (fallback): the slave repeats an active alarm every 15 s. If no
-      CMD_ALARM_MESSAGE for that motor arrives for 60..90 s while the link is
-      up, the remote clears `alarmReported` itself. Never while `linkLost`.
-      This timeout depends on the slave's 15 s period; keep it well above it
-      and note the coupling in both repos.
-    - An alarm that comes back soon after A cleared it (weak signal, three
-      repeats lost) only sets "ALARM" again: no alarm screen, no buzzer.
-    - Log on the USB console whether C or A cleared an alarm.
-    - Compatibility: new remote + old slave still shows alarms (code 0,
-      type unknown) and A clears them; old remote + new slave shows
-      ALARM_CLEARED as an alarm, so update the slave first (as KI-11).
-    - Open: an alarm that clears before the user acknowledged it: keep the
-      alarm screen until CENTER (marked "cleared"), or close it by itself.
-  - Slave changes needed: KI-23.
-
 ### KI-18: Motor slots are not checked against the factory module count on load
 
 - Where: `Application/Library/config_store.c:370-389` (sanitizeMotors),
@@ -324,6 +270,68 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   waiting for a reply.
 
 ## Fixed
+
+### KI-17: Alarms are easy to miss and show no details (needs an alarm screen)
+
+- Fixed: 2026-11-27, commit "feat: alarm screen and alarm clearing (KI-17)".
+- How: `Library/alarm_monitor.c` keeps the alarm queue (Alarm_Report from
+  handleAlarmMessage, Alarm_Tick from systemTask) and `Library/screen_as.c`
+  is the alarm screen. MotorData_t gained alarmRxTick/alarmAutoClearTick
+  (36 bytes). Fallback A clears after 75 s without a repeat (slave period
+  15 s); a return within 300 s after A only sets ALARM. USB `ALARM` shows
+  the queue and C/A counts. Tested in test_alarm (emulator); the full
+  alarm/clear path on hardware waits for KI-23 on the slave.
+- Where: `Application/Library/command_handlers.c:395-404` (handleAlarmMessage),
+  `Application/Library/power_sleep.c:86` (Power_WakeForError).
+- Problem: the alarm only turns the backlight on; the control screen keeps
+  the selected motor and shows no notice. A lost link has
+  ScrnDcs_ShowConnectionError(), an alarm has nothing similar.
+  `alarmReported` is set TRUE and never cleared.
+- Effect: while M11 is shown, an alarm on M12 lights the display with nothing
+  to say why. Once a motor reported an alarm it shows the alarm until reboot.
+  The control screen only shows "ALARM" and a triangle: `alarmCode` and
+  `alarmDevTime` are stored (command_handlers.c:403-404) but never displayed,
+  and there is no way to acknowledge an alarm.
+- Fix (decided 2026-11-27): an alarm screen.
+  - When a motor reports an alarm, open an alarm screen over the current one
+    with the details: the motor (`D1 M2. Motor nuoc`, see KI-22), the alarm
+    (lost input power / lost motor power / phase currents differ, from
+    `alarmCode`) and when it happened (`alarmDevTime`, device clock).
+  - The buzzer sounds continuously (`eBuzzer_Mode_AlarmLong`) while the
+    screen is open.
+  - CENTER acknowledges: buzzer off, the alarm screen closes.
+  - If the remote was on device control, it comes back showing the alarmed
+    motor (curDevice/curModule set to it); otherwise it returns to the
+    screen it was on.
+  - Several alarms: queue them and show them one by one; each CENTER
+    acknowledges the one on screen and opens the next.
+  - While an editor or pairing is open the remote does not switch screens:
+    the status bar shows "ALARM" and the buzzer sounds; the queued alarm
+    screen opens by itself once the user leaves the editor/pairing.
+  - Acknowledging only silences and closes the screen. `alarmReported` (the
+    "ALARM" status on the control screen) stays until the device reports the
+    alarm cleared.
+  - A hidden motor raises nothing: no screen, no buzzer, no status-bar text.
+  - Clearing `alarmReported` (decided 2026-11-27, option A+C):
+    - C (main): the slave sends CMD_ALARM_MESSAGE with the new code
+      ALARM_CLEARED (0x80) for that module when the alarm clears; the remote
+      clears `alarmReported` on it. Code 0 (ALARM_NONE) is never treated as
+      a clear: today's slave sends 0 for real alarms (see KI-23), so a
+      remote that read 0 as "cleared" would never show their alarms.
+    - A (fallback): the slave repeats an active alarm every 15 s. If no
+      CMD_ALARM_MESSAGE for that motor arrives for 60..90 s while the link is
+      up, the remote clears `alarmReported` itself. Never while `linkLost`.
+      This timeout depends on the slave's 15 s period; keep it well above it
+      and note the coupling in both repos.
+    - An alarm that comes back soon after A cleared it (weak signal, three
+      repeats lost) only sets "ALARM" again: no alarm screen, no buzzer.
+    - Log on the USB console whether C or A cleared an alarm.
+    - Compatibility: new remote + old slave still shows alarms (code 0,
+      type unknown) and A clears them; old remote + new slave shows
+      ALARM_CLEARED as an alarm, so update the slave first (as KI-11).
+    - Cleared before acknowledgement (decided 2026-11-27): the alarm screen
+      stays until CENTER, shows "CLEARED" and the buzzer stops.
+  - Slave changes needed: KI-23.
 
 ### KI-9: USB console stops reading until the remote is woken or replugged
 

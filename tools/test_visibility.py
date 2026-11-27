@@ -40,7 +40,9 @@ DEVICE_STRIDE = 24        # sizeof(DeviceInfo_t)
 DEV_CONNECTION_ERROR = 20
 DEV_RSSI = 8
 # MotorData_t: runtime state of a motor, motorsData[i] belongs to motors[i].
-MODULE_STRIDE = 28        # sizeof(MotorData_t)
+MODULE_STRIDE = 36        # sizeof(MotorData_t)
+ST_ALARM, ST_ALARM_CODE, ST_ALARM_TIME, ST_ALARM_RX, ST_ALARM_AUTO = 0, 1, 4, 8, 12
+ST_PWR, ST_CURRENT, ST_OFF_TIME = 16, 20, 32
 # DeviceStorageData_t (packed), storageData.devices[] at storage + 15: device identity.
 CFG_BASE, CFG_STRIDE = 15, 10
 CFG_NODE, CFG_SERIAL, CFG_TYPE, CFG_TYPE_CHAR, CFG_MODULES, CFG_DELETE = 0, 1, 5, 6, 7, 9

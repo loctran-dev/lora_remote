@@ -33,6 +33,7 @@
 #include "remote_history.h"
 #include "rtc_setting.h"
 #include "config_store.h"
+#include "alarm_monitor.h"
 #include "FreeRTOS.h"
 #include "cmsis_os.h"
 #include "task.h"
@@ -504,6 +505,18 @@ void CDC_ProcessEcho_FS(void)
         (unsigned long)systemInfo.currentTime, motor->pwrState, (unsigned long)motor->autoOffTime,
         scheduleState.state, scheduleState.node, scheduleState.transaction, scheduleState.attempts,
         scheduleState.txOk, (unsigned long)scheduleState.syncTime, (unsigned long)scheduleState.deadline);
+      responsePrepared = 1;
+    }
+    if (!responsePrepared && !probePending && echoLength == 6 &&
+        memcmp(UserRxBufferFS, "ALARM\n", 6) == 0)
+    {
+      /* KI-17: which mechanism cleared the last alarm (C = device, A = silence fallback). */
+      const Alarm_Entry_t *head = Alarm_Head();
+      echoLength = sprintf((char*)UserRxBufferFS,
+        "ALARM QUEUED=%u HEAD=%u,%u CLEARED_HEAD=%u RAISED=%lu CLEAR_C=%lu CLEAR_A=%lu LAST=%c D=%u M=%u\n",
+        Alarm_Count(), head ? head->device + 1 : 0, head ? head->module + 1 : 0, head ? head->cleared : 0,
+        (unsigned long)alarmStats.raised, (unsigned long)alarmStats.clearedC, (unsigned long)alarmStats.clearedA,
+        alarmStats.lastBy, alarmStats.lastDevice + 1, alarmStats.lastModule + 1);
       responsePrepared = 1;
     }
     if (!responsePrepared && !probePending && echoLength == 5 &&

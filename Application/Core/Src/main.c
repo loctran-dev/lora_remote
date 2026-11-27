@@ -35,6 +35,7 @@
 #include "lcd.h"
 #include "screens.h"
 #include "link_monitor.h"
+#include "alarm_monitor.h"
 #include "power_sleep.h"
 #include "command_handlers.h"
 #include "schedule.h"
@@ -1461,6 +1462,7 @@ void StartSystemTask(void *argument)
     {
       Link_Tick();
     }
+    Alarm_Tick(xTaskGetTickCount());
     Power_TryStop();
     osMutexRelease(uiMutex);
     osDelay(pdMS_TO_TICKS(100));

@@ -11,6 +11,7 @@
 #include "power_sleep.h"
 #include "remote_history.h"
 #include "schedule.h"
+#include "alarm_monitor.h"
 
 extern osMessageQueueId_t txMsgQueueHandle;
 extern SystemInfo_t systemInfo;
@@ -394,15 +395,9 @@ static void handleAlarmMessage(LoraPackage_t fwPackage)
     {
         if (storageData.devices[devNo].deleted == 0 && storageData.devices[devNo].nodeId == fwPackage.nodeId)
         {
-            MotorData_t *motor = Main_MotorState(devNo, payloadRequest.moduleIndex);
-
-            Power_WakeForError();
-            if (motor)
-            {
-                motor->alarmReported = TRUE;
-                motor->alarmCode = (Alarm_Name_e)payloadRequest.alarmCode;
-                motor->alarmDevTime = payloadRequest.alarmTime;
-            }
+            /* Raise, repeat or clear (ALARM_CLEARED); the alarm screen follows (KI-17). */
+            Alarm_Report(devNo, payloadRequest.moduleIndex, payloadRequest.alarmCode, payloadRequest.alarmTime,
+                xTaskGetTickCount());
             devicesInfo[devNo].lastRxTick = xTaskGetTickCount();
             devicesInfo[devNo].lastRxTime = systemInfo.currentTime;
             devicesInfo[devNo].rssi = LoRa_getRSSI(&sLoRaCtrl);

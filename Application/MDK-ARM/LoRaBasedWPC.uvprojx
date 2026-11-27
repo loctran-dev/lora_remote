@@ -988,6 +988,16 @@
               <FilePath>..\Library\screen_dms.c</FilePath>
             </File>
             <File>
+              <FileName>screen_as.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Library\screen_as.c</FilePath>
+            </File>
+            <File>
+              <FileName>alarm_monitor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Library\alarm_monitor.c</FilePath>
+            </File>
+            <File>
               <FileName>screen_edss.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Library\screen_edss.c</FilePath>

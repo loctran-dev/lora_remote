@@ -14,7 +14,7 @@ CMD_GET_STATUS, CMD_SET_SCHEDULE, CMD_ALARM = 0x01, 0x03, 0x07
 REQUEST, RESPONSE = 1, 2
 NODE = 1
 SLOTS = {0: 0, 1: 20, 2: 21}            # device 0 drives modules 0..2 (pool slots)
-PWR, CURRENT, OFF_TIME = 8, 12, 24      # MotorData_t offsets
+PWR, CURRENT, OFF_TIME = h.ST_PWR, h.ST_CURRENT, h.ST_OFF_TIME   # MotorData_t offsets
 
 
 def record(module, power=1, currents=(0, 0, 0), deadline=0, result=1):
