@@ -280,6 +280,9 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   Device name, Auto status, Delete device, Motor name, alarm, delay, lock, hide
   (menuOrder; editor item ids unchanged); monitor Device (name), Serial, Node,
   Type, Modules, RSSI, Last RX, Motor (name), Module.
+- The monitor shows 7 of those 9 rows and scrolls (2026-11-28): LEFT up,
+  RIGHT down, CENTER opens the device history, hold RIGHT goes back; buttons
+  "Up / Hist / Down".
 - How: `storageData.deviceNames[20][20]` is appended after linkCrc (outside
   the link CRC). Config_Load still accepts a CFG3 slot of the old length
   (offsetof deviceNames) and names every device "Default"; the next save
