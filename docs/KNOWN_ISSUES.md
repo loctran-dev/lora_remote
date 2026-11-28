@@ -120,19 +120,6 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
 - Fix (proposed): choose a random netId on first boot (from the STM32 UID);
   later a network key.
 
-### KI-27: Deleting a device does not tell the slave; its node id can be reused
-
-- Where: `Application/Library/screen_edss.c:616-620` (delete only sets
-  `deleted` and frees the motor slots), `findFreeNodeId()`.
-- Problem: the slave keeps its net and node id and still obeys commands for
-  them. findFreeNodeId() hands the freed node id to the next paired device.
-- Effect: a deleted but powered slave and a newly paired one share an
-  address: both switch on the same command and both reply, so their replies
-  collide.
-- Fix (proposed): send an "unpair" command when deleting (slave returns to
-  the configuration network), and/or do not reuse a freed node id until the
-  pool of ids runs out.
-
 ### KI-28: High spreading factors do not scale to many slaves
 
 - Where: radio settings (`Application/Library/screen_egss.c`, SF7..SF12).
@@ -496,6 +483,28 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   0x10 software, 0x20/0x40 watchdog, 0x80 low power); flags are cleared at boot.
 
 ## Fixed
+
+### KI-27: Deleting a device does not tell the slave; its node id can be reused
+
+- Fixed: 2026-11-28, commit "fix: tell a deleted device to leave, do not reuse its node id (KI-27)".
+- How: deleting a device queues CMD_UNPAIR (0x0A; 0x09 is CMD_HISTORY) three
+  times to its node. The slave (lora_device 000ec8f) acknowledges, switches
+  the motor off and enters configuration mode; this is not stored, so after a
+  reboot it uses its old address again. findFreeNodeId() therefore skips the
+  ids kept in deleted slots and reuses one only when no other id is left.
+- Tested in test_status_protocol (UnpairTests), test_pairing (deleted id not
+  handed out) and lora_device test_unpair. Not yet tried on the bench: the
+  slave could not be flashed (ST-LINK DEV_CONNECT_ERR).
+- Where: `Application/Library/screen_edss.c:616-620` (delete only sets
+  `deleted` and frees the motor slots), `findFreeNodeId()`.
+- Problem: the slave keeps its net and node id and still obeys commands for
+  them. findFreeNodeId() hands the freed node id to the next paired device.
+- Effect: a deleted but powered slave and a newly paired one share an
+  address: both switch on the same command and both reply, so their replies
+  collide.
+- Fix (proposed): send an "unpair" command when deleting (slave returns to
+  the configuration network), and/or do not reuse a freed node id until the
+  pool of ids runs out.
 
 ### KI-21: USB BTN reply reports LOCK of module 0 only
 

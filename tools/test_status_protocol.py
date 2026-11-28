@@ -194,6 +194,35 @@ class StatusProtocolTests(h.FirmwareHarness):
 
 
 CMD_CONTROL_POWER = 0x02
+CMD_UNPAIR = 0x0A
+
+
+class UnpairTests(h.FirmwareHarness):
+    """KI-27: deleting a device tells it to leave the network."""
+
+    def setUp(self):
+        super().setUp()
+        self.put(self.system, 1)                                       # netId
+        self.packets = []
+        address = h.symbol("osMessageQueuePut")[0] & ~1
+
+        def queue(cpu, addr, size, data):
+            self.packets.append(bytes(cpu.mem_read(cpu.reg_read(UC_ARM_REG_R1), 274)))
+            cpu.reg_write(UC_ARM_REG_R0, 0)
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+        self.cpu.hook_add(UC_HOOK_CODE, queue, begin=address, end=address)
+
+    def test_unpair_is_sent_three_times_to_that_node(self):
+        self.call("CmdHandler_SendUnpair", 7, count=100000)
+        self.assertEqual(len(self.packets), 3)
+        for packet in self.packets:
+            net, node, kind, transaction, code = struct.unpack("<BBBHB", packet[3:9])
+            self.assertEqual((net, node, kind, code), (1, 7, REQUEST, CMD_UNPAIR))
+
+    def test_no_unpair_for_an_invalid_node(self):
+        for node in (0, 0xFF):
+            self.call("CmdHandler_SendUnpair", node, count=100000)
+        self.assertEqual(self.packets, [])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

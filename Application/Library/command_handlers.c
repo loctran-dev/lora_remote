@@ -263,6 +263,29 @@ static void handleControlPower(LoraPackage_t fwPackage)
 }
 
 /**
+ * @brief  Tell a deleted device to leave the network (KI-27).
+ * @param  node  Its node id (still in storageData.devices after deleting).
+ * @note   Queued UNPAIR_COPIES times: the command has no retry and the device
+ *         ignores the later copies once it left. The reply is not awaited.
+ */
+void CmdHandler_SendUnpair(uint8_t node)
+{
+    uint8_t reserved = 0;
+    LoraPackage_t packet;
+
+    if (node == 0 || node == LORA_NODE_ID_BROADCAST)
+    {
+        return;
+    }
+    for (uint8_t copy = 0; copy < UNPAIR_COPIES; copy++)
+    {
+        packet = Comm_CreateNewPackage(systemInfo.netId, node, CMD_UNPAIR, LORA_PACKAGE_TYPE_REQUEST,
+            &reserved, sizeof(reserved), 0);
+        osMessageQueuePut(txMsgQueueHandle, &packet, 0, 0);
+    }
+}
+
+/**
  * @brief  Remember a CMD_CONTROL_POWER request so its reply can update the motor.
  * @param  packet  The request, before it is queued.
  * @param  module  Module index the request is for.

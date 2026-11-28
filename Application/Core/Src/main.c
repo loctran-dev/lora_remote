@@ -1206,33 +1206,32 @@ static void updateBattery(void)
   systemInfo.batteryPercent = (uint8_t)(percent + 0.5f);
 }
 
+/*
+ * Lowest node id no device uses. First pass also skips the ids of deleted devices
+ * (their slot keeps the id until it is paired again): a deleted slave that missed
+ * CMD_UNPAIR still answers to it (KI-27). Retired ids are reused only when no
+ * other id is left.
+ */
 static uint8_t findFreeNodeId(void)
 {
-  uint8_t nodeIdValid = 0x00;
-  uint16_t wasNodeIdUsed;
-
-  for (uint8_t nodeId = 0x01; nodeId <= 255; nodeId++)
+  for (uint8_t pass = 0; pass < 2; pass++)
   {
-    wasNodeIdUsed = FALSE;
-    if (nodeId == LORA_NODE_ID_BROADCAST || nodeId == LORA_NET_ID_DEFAULT)
+    for (uint16_t nodeId = 0x01; nodeId < LORA_NODE_ID_BROADCAST; nodeId++)
     {
-      continue;
-    }
-    for (uint8_t devNo = 0; devNo < MAXIMUM_DEVICE; devNo++)
-    {
-      if (!storageData.devices[devNo].deleted && storageData.devices[devNo].nodeId == nodeId)
+      uint8_t used = FALSE;
+
+      for (uint8_t devNo = 0; devNo < MAXIMUM_DEVICE && !used; devNo++)
       {
-        wasNodeIdUsed = TRUE;
-        break;
+        used = storageData.devices[devNo].nodeId == nodeId &&
+          (pass == 0 || !storageData.devices[devNo].deleted);
+      }
+      if (!used)
+      {
+        return (uint8_t)nodeId;
       }
     }
-    if (wasNodeIdUsed == FALSE)
-    {
-      nodeIdValid = nodeId;
-      break;
-    }
   }
-  return nodeIdValid;
+  return 0x00;
 }
 
 /* Name letter for a Device_Type_e value: 'M', 'P', 'E', or 'x' if unknown. */

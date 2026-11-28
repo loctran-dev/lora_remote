@@ -36,6 +36,8 @@
 #define CMD_CONFIG_CONNECTION 0x06 ///< Give a device its network, node id and radio settings.
 #define CMD_ALARM_MESSAGE     0x07 ///< Alarm sent by a device.
 #define CMD_SET_CONFIG        0x08 ///< Set alarm threshold/delay and auto-status period.
+#define CMD_UNPAIR            0x0A ///< The device was deleted: leave the network (0x09 is CMD_HISTORY).
+#define UNPAIR_COPIES         3    ///< CMD_UNPAIR has no retry; send it this many times.
 /** @} */
 
 /** @name Addresses */

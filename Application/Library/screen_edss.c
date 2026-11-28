@@ -644,6 +644,12 @@ static uint8_t applySelection(void)
         if (value)
         {
             Config_FreeMotors(systemInfo.curDevice);
+            if (!old)
+            {
+                /* KI-27: the device leaves the network; its node id stays in the slot
+                   so findFreeNodeId() does not hand it out again soon. */
+                CmdHandler_SendUnpair(storageData.devices[systemInfo.curDevice].nodeId);
+            }
         }
     }
     else

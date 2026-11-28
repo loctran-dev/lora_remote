@@ -205,6 +205,21 @@ class PairingTests(h.FirmwareHarness):
         self.assertEqual([self.get(self.mot(s, MOT_HIDE)) for s in slots.values()], [1, 1])
         self.assertEqual(self.call("Config_DeviceHidden", 7) & 0xFF, 1)       # no motors at all
 
+    def test_deleted_node_id_is_not_handed_out_while_others_are_free(self):
+        # KI-27: a deleted slave that missed CMD_UNPAIR still answers to its node id.
+        self.paired(0, SERIAL_A, 1)
+        self.paired(1, SERIAL_B, 2)
+        self.put(self.cfg(1, CFG_DELETE), 1)                        # D2 (node 2) deleted, id kept in the slot
+        self.assertEqual(self.new_node_id(), 3)                      # not 2
+        self.put(self.cfg(1, CFG_NODE), 0)                          # slot paired again: id 2 forgotten
+        self.assertEqual(self.new_node_id(), 2)
+
+    def new_node_id(self):
+        """Node id Main_ConnectToDevice() picks for a device seen for the first time."""
+        self.found(0x22222222, 0)
+        self.call("Main_ConnectToDevice")
+        return self.get(self.system + 48)                           # systemInfo.pairNodeId
+
     def test_free_motors_releases_only_that_device(self):
         self.paired(0, SERIAL_A, 1)
         self.paired(1, SERIAL_B, 2)
