@@ -158,9 +158,10 @@ class TimerUiTests(h.FirmwareHarness):
 
     def test_pending_and_failed_commands_are_not_displayed_as_not_set(self):
         self.put(self.cfg(0, h.CFG_NODE), 1)
-        self.put(h.symbol("scheduleRequest")[0] + 15, 1)
+        self.put(h.symbol("schedule.o:requests")[0] + 15, 1)                  # node
+        self.put(h.symbol("schedule.o:requests")[0] + 17, 1)                  # attempts: slot in use
         for state, label in [(1, "Sending"), (3, "Rejected"), (4, "No reply"), (5, "Queue err")]:
-            self.put(h.symbol("scheduleRequest")[0] + 19, state)
+            self.put(h.symbol("schedule.o:requests")[0] + 19, state)
             self.countdown(0)
             self.assertEqual(self.texts[12], label)
             self.assertFalse(self.visible[8])

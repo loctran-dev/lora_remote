@@ -40,20 +40,6 @@ issues under "Open" with the same fields.
 Found 2026-11-27 reviewing multi-motor handling at f70ff46; line numbers refer
 to that commit.
 
-### KI-16: Timers on two motors in a row lose the first request
-
-- Where: `Application/Library/schedule.c` (single `scheduleRequest`,
-  Schedule_Track, Schedule_ShouldTransmit:82, Schedule_HandleResponse).
-- Problem: only one schedule request is tracked for the whole remote.
-  Schedule_Track() replaces it, and Schedule_ShouldTransmit() drops every
-  queued CMD_SET_SCHEDULE that is not the tracked one.
-- Effect: set a timer on M11, step to M12 and set one there. If M11's request
-  is still queued it is never sent; if it was sent, its reply is rejected, so
-  there is no beep and no 3 s resend, and M11 only shows the timer after its
-  next status. Rare with one motor per device, easy now on one device.
-- Fix (proposed): track one request per motor (small array or queue), or
-  refuse a new timer while Schedule_IsWaiting().
-
 ### KI-18: Motor slots are not checked against the factory module count on load
 
 - Where: `Application/Library/config_store.c:370-389` (sanitizeMotors),
@@ -534,6 +520,27 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   0x10 software, 0x20/0x40 watchdog, 0x80 low power); flags are cleared at boot.
 
 ## Fixed
+
+### KI-16: Timers on two motors in a row lose the first request
+
+- Fixed: 2026-11-28, commit "fix: track one timer request per motor (KI-16)".
+- How: schedule.c keeps one request per motor (SCHEDULE_SLOTS = 8): a timer on
+  another motor gets its own slot (same motor: replaced; all busy: the oldest).
+  Resend, timeout, transmit filter, reply and status confirmation work per slot.
+  Schedule_QueueFailed/GetRequestState refer to the latest request.
+- Tested in test_schedule_transaction (two motors: both sent, resent and
+  confirmed separately); bench auto-OFF check (check_schedule_hardware) passes.
+- Where: `Application/Library/schedule.c` (single `scheduleRequest`,
+  Schedule_Track, Schedule_ShouldTransmit:82, Schedule_HandleResponse).
+- Problem: only one schedule request is tracked for the whole remote.
+  Schedule_Track() replaces it, and Schedule_ShouldTransmit() drops every
+  queued CMD_SET_SCHEDULE that is not the tracked one.
+- Effect: set a timer on M11, step to M12 and set one there. If M11's request
+  is still queued it is never sent; if it was sent, its reply is rejected, so
+  there is no beep and no 3 s resend, and M11 only shows the timer after its
+  next status. Rare with one motor per device, easy now on one device.
+- Fix (proposed): track one request per motor (small array or queue), or
+  refuse a new timer while Schedule_IsWaiting().
 
 ### KI-32: A lost link was only a 6 s notice; status was off by default
 

@@ -2,7 +2,7 @@
  * @file    schedule.h
  * @brief   Delivery of CMD_SET_SCHEDULE requests with retries and confirmation.
  *
- * Tracks one schedule request at a time. The request is resent with the same
+ * Tracks one schedule request per motor (up to SCHEDULE_SLOTS, KI-16). Each is resent with the same
  * transaction id every 3 s, at most 3 times, until the device accepts or
  * rejects it, or a status report shows the same switch-off time. It times out
  * (long beep) after the last attempt or once the switch-off time has passed.
@@ -16,6 +16,8 @@
 #include "communication_lora.h"
 #include "stdint.h"
 
+#define SCHEDULE_SLOTS 8u ///< Motors with a request tracked at the same time.
+
 /** @brief State of the tracked schedule request. */
 typedef enum Schedule_State_e
 {
@@ -27,7 +29,7 @@ typedef enum Schedule_State_e
     eSchedule_State_QueueError ///< The request could not be queued for sending.
 } Schedule_State_e;
 
-/** @brief The tracked schedule request. */
+/** @brief One tracked schedule request (one per motor). */
 typedef struct Schedule_RequestState_t
 {
     uint32_t syncTime;      ///< Remote Unix time sent with the request.

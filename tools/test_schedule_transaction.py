@@ -49,7 +49,7 @@ class TimerTransactionTests(h.FirmwareHarness):
         self.call("Schedule_Tick")
 
     def state(self):
-        return self.get(h.symbol("scheduleRequest")[0] + 19)
+        return self.get(h.symbol("schedule.o:requests")[0] + 19)   # slot 0: the first motor's request
 
     def start(self, seconds=60):
         self.call("Main_SetScheduleTimeToCurrentModule", seconds)
@@ -72,6 +72,31 @@ class TimerTransactionTests(h.FirmwareHarness):
         self.cpu.reg_write(UC_ARM_REG_LR, stop | 1)
         self.cpu.emu_start(h.symbol("handleSetSchedule")[0] | 1, stop, count=20000)
         self.assertEqual(self.cpu.reg_read(UC_ARM_REG_PC), stop)
+
+    # KI-16: one tracked request per motor -------------------------------------
+    def timer_of(self, module):
+        return self.call("Schedule_GetStateForMotor", 1, module) & 0xFF
+
+    def transmits(self, packet):
+        self.cpu.mem_write(0x20009000, packet)
+        return self.call("Schedule_ShouldTransmit", 0x20009000) & 0xFF
+
+    def test_timers_on_two_motors_are_tracked_separately(self):
+        self.put(self.mot(20, h.MOT_DEVICE), 0)                    # device 0 also drives module 1
+        self.put(self.mot(20, h.MOT_MODULE), 1)
+        first = self.start()
+        self.select(0, 1)
+        second = self.start(120)
+        self.assertEqual([self.timer_of(0), self.timer_of(1)], [1, 1])
+        self.assertEqual([self.transmits(first), self.transmits(second)], [1, 1])  # neither is dropped
+        self.tick(3000)
+        self.assertEqual(len(self.packets), 4)                     # each motor resent once
+        self.reply(module=0)
+        self.assertEqual([self.timer_of(0), self.timer_of(1)], [2, 1])
+        self.reply(module=1, transaction=int.from_bytes(second[6:8], "little"))
+        self.assertEqual([self.timer_of(0), self.timer_of(1)], [2, 2])
+        self.tick(20000)
+        self.assertEqual(len(self.packets), 4)                     # both confirmed: no more resends
 
     def test_retries_keep_identical_transaction_payload_and_checksum(self):
         first = self.start()
