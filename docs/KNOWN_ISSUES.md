@@ -104,6 +104,27 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   attempts when other devices are also silent, or probe the next device while
   waiting for a reply.
 
+### KI-34: The slave measures every phase current as 0 A
+
+- Found: 2026-11-28 while cleaning the slave code (lora_device c78af79).
+- Where: lora_device `Application/Core/Src/main.c` Main_AdcConversionDone()
+  (was ADC_endConversionIRQHandler) and `ADC2CurrentConst`.
+- Problems:
+  - `ADC2CurrentConst` is `int32_t` but its value is
+    3.3 / (4096 * 3.0 * 50.0) * 1000 = 0.0054, so it is 0 and every
+    phaseCurrent is 0 whatever the ADC reads.
+  - The loop assigns `sumSqrt[n] = adc*adc - offset` instead of adding, so only
+    the last sample counts; all three phases read the same sample
+    (`phaseCurrentADC[i]`, not the interleaved channel), no mean is taken
+    before the square root, and the result is not an RMS.
+- Effect: STATUS and the remote always show 0.00 A; with a low-current
+  threshold set, the alarm is raised whenever the motor is ON, even under
+  load. On the bench this looked right only because no motor is connected.
+- Fix (proposed): accumulate the squares of each phase's own samples (DMA
+  order of the 3 channels), subtract the offset, average, then sqrt and scale
+  with a float constant; calibrate against a clamp meter. Needs the real
+  current transformer wiring (GAIN_AV, R_SHUNT, V_OFFSET) confirmed.
+
 ## Fixed
 
 ### KI-18: Motor slots are not checked against the factory module count on load
