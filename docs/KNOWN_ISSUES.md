@@ -125,6 +125,17 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   with a float constant; calibrate against a clamp meter. Needs the real
   current transformer wiring (GAIN_AV, R_SHUNT, V_OFFSET) confirmed.
 
+### KI-35: The slave answers CMD_SYNC_TIME with result 0 although it set the clock
+
+- Found: 2026-11-28 while cleaning the slave code (lora_device command_handlers.c).
+- Where: lora_device `Application/Library/command_handlers.c` handleSyncTime().
+- Problem: `result` starts FALSE and is never set; the clock is set anyway.
+- Effect: a remote that checks the reply sees "rejected". The remote today
+  syncs the clock through CMD_GET_STATUS (syncTime) and CMD_SET_SCHEDULE, so
+  nothing visible goes wrong yet.
+- Fix (proposed): reply TRUE after Main_SetRtcDateTime() (and reject times
+  outside the RTC range, as syncStatusTime() does).
+
 ## Fixed
 
 ### KI-18: Motor slots are not checked against the factory module count on load
