@@ -189,7 +189,7 @@ static void rightClicked(void)
 /* Open this device's history list; long beep and stay here if it has none. */
 static void centerClicked(void)
 {
-    if (!ScrnHs_OpenDeviceHistory(systemInfo.curDevice))
+    if (!ScrnHs_OpenMotorHistory(systemInfo.curDevice, systemInfo.curModule)) /* this motor + device events */
     {
         Main_SetBuzzerMode(eBuzzer_Mode_LongBeep);
         return;

@@ -176,7 +176,7 @@ uint8_t ScrnEdss_CanEdit(uint8_t item);
 void ScrnAs_Open(void);
 void ScrnGss_ResetSelection(void);
 void ScrnHs_OpenHistory(void);
-uint8_t ScrnHs_OpenDeviceHistory(uint8_t deviceId);
+uint8_t ScrnHs_OpenMotorHistory(uint8_t deviceId, uint8_t module);
 
 #endif
 /** @} */

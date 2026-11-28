@@ -22,6 +22,9 @@ extern DeviceInfo_t devicesInfo[MAXIMUM_DEVICE];
 uint8_t historyScreenMode;
 
 static uint8_t chosenDevice;
+/* Motor whose history is shown with the device's own events, or ALL_MODULES (KI-15). */
+#define ALL_MODULES 0xFFu
+static uint8_t chosenModule = ALL_MODULES;
 /* Opened from the device info screen instead of the main menu. */
 static uint8_t openedFromInfo;
 /* Frozen snapshot of the chosen device's records, newest first. */
@@ -98,23 +101,27 @@ void ScrnHs_OpenHistory(void)
     }
     historyScreenMode = MODE_PICKER;
     openedFromInfo = 0;
+    chosenModule = ALL_MODULES;                 /* the menu shows whole devices */
 
     ScrnCommon_Switch(&historyScreen);
 }
 
 /**
- * @brief  Open the history list of one device, skipping the picker.
+ * @brief  Open the history list of one motor, skipping the picker (KI-15).
  * @param  deviceId  Index in devicesInfo.
+ * @param  module    Module index: its events and the device's own events (link)
+ *                   are listed, other motors' events are not.
  * @return 1 if the list opened, 0 if the id is invalid or the device has no history.
  * @note   Going back from the list returns to device control.
  */
-uint8_t ScrnHs_OpenDeviceHistory(uint8_t deviceId)
+uint8_t ScrnHs_OpenMotorHistory(uint8_t deviceId, uint8_t module)
 {
     if (deviceId >= MAXIMUM_DEVICE || !available(deviceId))
     {
         return 0;
     }
     chosenDevice = deviceId;
+    chosenModule = module;
     snapshot();
     historyScreenMode = MODE_LIST;
     openedFromInfo = 1;
@@ -171,6 +178,12 @@ static void render(void)
     if (historyScreenMode == MODE_PICKER)
     {
         ScrnCommon_TitleSet("Select device", "", "");
+    }
+    else if (historyScreenMode == MODE_LIST && chosenModule != ALL_MODULES)
+    {
+        ScrnCommon_MotorTag(text, sizeof(text), chosenDevice, chosenModule);   /* one motor's history */
+        strcat(text, ".");
+        ScrnCommon_TitleSet("", text, ScrnCommon_MotorName(chosenDevice, chosenModule));
     }
     else if (historyScreenMode == MODE_LIST)
     {
@@ -536,6 +549,10 @@ static void snapshot(void)
         if (!r || r->owner != owner || r->event.serial != storageData.devices[chosenDevice].factoryInfo.serial)
         {
             continue;
+        }
+        if (chosenModule != ALL_MODULES && isMotorEvent(&r->event) && HIST_MODULE(r->event.flags) != chosenModule)
+        {
+            continue; /* another motor's event */
         }
         i = count++;
         /* All records were validated once. Sorting only reads immutable flash in uiMutex. */

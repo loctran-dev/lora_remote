@@ -22,24 +22,6 @@ issues under "Open" with the same fields.
   CFG3 (the ARM tests in tools/test_config_load.py cover one interrupted save).
 - Fix: run it on a Linux machine or in WSL with a distribution installed.
 
-### KI-15: History can only be viewed per device, not per motor
-
-- Where: `Application/Library/screen_hs.c` (picker, list, ScrnHs_OpenDeviceHistory).
-- Problem: the picker lists devices ("M1", "M2") and the list shows every
-  event of the chosen device, all motors mixed. Opening history from the
-  control screen while M12 is shown also opens the whole device's list.
-  Since KI-12 each event records its motor (list prefix "M12 " on devices
-  with several motors, detail title "M12 Event"), but nothing filters by it.
-- Effect: on a device with several motors the user cannot see the history of
-  one motor only.
-- Fix (proposed): when opened from the control screen, show only the events
-  of the motor on screen plus the device's link events; from the main menu
-  keep the per-device view. Alternative: list motors ("M11", "M12", ...) in
-  the picker instead of devices.
-
-Found 2026-11-27 reviewing multi-motor handling at f70ff46; line numbers refer
-to that commit.
-
 ### KI-18: Motor slots are not checked against the factory module count on load
 
 - Where: `Application/Library/config_store.c:370-389` (sanitizeMotors),
@@ -483,6 +465,31 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   0x10 software, 0x20/0x40 watchdog, 0x80 low power); flags are cleared at boot.
 
 ## Fixed
+
+### KI-15: History can only be viewed per device, not per motor
+
+- Fixed: 2026-11-28, commit "feat: motor history from the monitor (KI-15)".
+- How: CENTER on the monitor opens ScrnHs_OpenMotorHistory(device, module):
+  the list keeps that motor's events and the device's own events (link lost /
+  restored) and drops other motors' events; it is titled D1.M2.<motor name>.
+  History from the main menu (device picker) still lists the whole device.
+- Tested in test_history_ui (M2 list: link + M2 events only; menu: all four);
+  bench: monitor -> history shows D1.M1.Default.
+- Where: `Application/Library/screen_hs.c` (picker, list, ScrnHs_OpenDeviceHistory).
+- Problem: the picker lists devices ("M1", "M2") and the list shows every
+  event of the chosen device, all motors mixed. Opening history from the
+  control screen while M12 is shown also opens the whole device's list.
+  Since KI-12 each event records its motor (list prefix "M12 " on devices
+  with several motors, detail title "M12 Event"), but nothing filters by it.
+- Effect: on a device with several motors the user cannot see the history of
+  one motor only.
+- Fix (proposed): when opened from the control screen, show only the events
+  of the motor on screen plus the device's link events; from the main menu
+  keep the per-device view. Alternative: list motors ("M11", "M12", ...) in
+  the picker instead of devices.
+
+Found 2026-11-27 reviewing multi-motor handling at f70ff46; line numbers refer
+to that commit.
 
 ### KI-27: Deleting a device does not tell the slave; its node id can be reused
 
