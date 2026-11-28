@@ -41,26 +41,29 @@ class DeviceMenuTests(MenuHarness):
         for _ in range(count):
             self.call("screen_dss.o:rightClicked")
 
-    def test_first_page_device_items_first(self):
+    def test_first_page_device_group(self):
+        # KI-20: a "D1 Device" heading, then the device's settings; the first item is selected.
         self.name_device(0, "Tu dien 1")
         rows = self.render()
-        self.assertEqual([row[3][0] for row in rows],
-                         ["Device name", "Auto status interval", "Delete device", "Motor name"])
-        self.assertEqual([row[3][1] for row in rows], ["Tu dien 1", "2 s", "No", "ABCDEFGHIJKLMNOPQRS"])
-        self.assertEqual([row[1][3] for row in rows], [1, 0, 0, 0])
+        self.assertEqual([row[3][0] for row in rows], ["D1 Device", "Name", "Auto status", "Delete device"])
+        self.assertEqual([row[3][1] for row in rows], ["", "Tu dien 1", "2 s", "No"])
+        self.assertEqual([row[1][3] for row in rows], [0, 1, 0, 0])
 
-    def test_second_page_motor_settings(self):
-        self.advance(4)
+    def test_motor_group_follows_and_headings_are_skipped(self):
+        self.advance(3)                                             # Name, Auto, Delete -> motor Name
         rows = self.render()
-        self.assertEqual([row[3][0] for row in rows],
-                         ["Low-current alarm", "Alarm delay", "Lock", "Hide"])
-        self.assertEqual([row[3][1] for row in rows], ["12.34 A", "30 s", "Yes", "No"])
-        self.assertIn((4, 8), [call[1][:2] for call in self.calls if call[0] == "ScrnCommon_SettingsMenuPage"])
+        self.assertEqual([row[3][0] for row in rows], ["D1.M1 Motor", "Name", "Low-current alarm", "Alarm delay"])
+        self.assertEqual([row[3][1] for row in rows], ["", "ABCDEFGHIJKLMNOPQRS", "12.34 A", "30 s"])
+        self.assertEqual([row[1][3] for row in rows], [0, 1, 0, 0])
+        self.assertIn((4, 10), [call[1][:2] for call in self.calls if call[0] == "ScrnCommon_SettingsMenuPage"])
+        self.advance(3)
+        rows = self.render()
+        self.assertEqual([row[3][:2] for row in rows][:2], [("Lock", "Yes"), ("Hide", "No")])
 
     def test_all_eight_editors_keep_selection_on_actual_cancel_path(self):
         storage = bytes(self.cpu.mem_read(self.storage, harness.STORAGE_SIZE))
         device = bytes(self.cpu.mem_read(self.device, harness.DEVICE_STRIDE))
-        for position, item in enumerate([7, 6, 4, 5, 0, 1, 2, 3]):    # display order -> editor item
+        for position, item in [(1, 7), (2, 6), (3, 4), (5, 5), (6, 0), (7, 1), (8, 2), (9, 3)]:
             self.call("screen_dss.o:centerClicked")
             self.assertEqual(self.get(harness.symbol("indexOfSettingMenu")[0]), item)
             self.call("screen_edss.o:rightPressed")
@@ -72,13 +75,13 @@ class DeviceMenuTests(MenuHarness):
 
     def test_bounds_and_new_control_entry_reset(self):
         self.advance(20)
-        self.assertEqual([row[1][3] for row in self.render()], [0, 0, 0, 1])
+        self.assertEqual([row[1][3] for row in self.render()], [0, 1, 0, 0])   # Hide, last of page 3
         self.call("ScrnDss_ResetSelection")
         self.call("screen_dss.o:init")
-        self.assertTrue(self.render()[0][1][3])
+        self.assertTrue(self.render()[1][1][3])                     # first item, below the heading
         for _ in range(20):
             self.call("screen_dss.o:leftClicked")
-        self.assertTrue(self.render()[0][1][3])
+        self.assertTrue(self.render()[1][1][3])                     # the heading is never selected
 
     def test_labels_and_maximum_length_name_fit_the_shared_layout(self):
         for _ in range(2):

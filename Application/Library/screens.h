@@ -153,6 +153,7 @@ void ScrnCommon_SettingsMenuCreateStacked(char *title);
 void ScrnCommon_SettingsMenuPage(uint8_t page, uint8_t count);
 void ScrnCommon_SettingsMenuBegin(uint8_t page);
 void ScrnCommon_SettingsMenuRow(uint8_t row, char *label, char *value, uint8_t selected);
+void ScrnCommon_SettingsMenuHeader(uint8_t row, char *text);
 void ScrnCommon_SettingsMenuUpdate(void);
 
 /* screens.c: empty device control screen */

@@ -36,16 +36,6 @@ issues under "Open" with the same fields.
   and recreate the missing ones in sanitizeMotors; tell the user at pairing
   when a device has more motors than MAXIMUM_MODULE.
 
-### KI-20: Auto status is a device setting but appears in each motor's settings
-
-- Where: `Application/Library/screen_edss.c:631-634` (isMotorItem,
-  ITEM_AUTO_STATUS).
-- Problem: the code treats ITEM_AUTO_STATUS as a device setting, but the item
-  is listed in the settings of M11, M12, ...
-- Effect: changing it on M12 also changes M11, and nothing on screen says so.
-- Fix (proposed): label it as a device setting (e.g. "Device auto status") or
-  move it to the device manager.
-
 ### KI-24: Only one remote per network
 
 - Type: feature request (2026-11-27). Design: docs/MULTI_REMOTE.md.
@@ -465,6 +455,22 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   0x10 software, 0x20/0x40 watchdog, 0x80 low power); flags are cleared at boot.
 
 ## Fixed
+
+### KI-20: Auto status is a device setting but appears in each motor's settings
+
+- Fixed: 2026-11-28, commit "feat: device and motor groups in device setup (KI-20)".
+- How: device setup (D1.M2 Setup) has two groups with a yellow heading that
+  cannot be selected: D1 Device (Name, Auto status, Delete device), then
+  D1.M2 Motor (Name, Low-current alarm, Alarm delay, Lock, Hide). LEFT/RIGHT
+  skip the headings (ScrnCommon_SettingsMenuHeader); editor item ids unchanged.
+- Tested in test_device_menu and test_screen_fixes; bench screenshots of pages 1-3.
+- Where: `Application/Library/screen_edss.c:631-634` (isMotorItem,
+  ITEM_AUTO_STATUS).
+- Problem: the code treats ITEM_AUTO_STATUS as a device setting, but the item
+  is listed in the settings of M11, M12, ...
+- Effect: changing it on M12 also changes M11, and nothing on screen says so.
+- Fix (proposed): label it as a device setting (e.g. "Device auto status") or
+  move it to the device manager.
 
 ### KI-15: History can only be viewed per device, not per motor
 

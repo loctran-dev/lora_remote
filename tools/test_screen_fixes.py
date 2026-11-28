@@ -10,7 +10,7 @@ from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_PC, UC_ARM_REG_LR
 
 LONG_BEEP = 4                       # eBuzzer_Mode_LongBeep
 ITEM_THRESHOLD, ITEM_LOCK, ITEM_HIDE, ITEM_DELETE, ITEM_NAME, ITEM_AUTO, ITEM_DEVICE_NAME = 0, 2, 3, 4, 5, 6, 7
-POSITION = {7: 0, 6: 1, 4: 2, 5: 3, 0: 4, 1: 5, 2: 6, 3: 7}   # editor item -> device setup row
+POSITION = {7: 1, 6: 2, 4: 3, 5: 5, 0: 6, 1: 7, 2: 8, 3: 9}   # editor item -> device setup entry (KI-20)
 EDITED_TEXT = 0x2000C000            # where the hooked UG_TextboxGetText() returns the edited name
 CONNECTING, NO_ROOM = 3, 7          # PAIRING_STATE_...
 SAVE_PENDING = 62                   # SystemInfo_t offset of the "save configuration" flag

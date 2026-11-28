@@ -504,7 +504,22 @@ void ScrnCommon_SettingsMenuRow(uint8_t row, char *label, char *value, uint8_t s
         UG_TextboxSetText(&window_1, id, column ? value : label);
         UG_TextboxSetBackColor(&window_1, id, selected ? C_DIM_GRAY : C_BLACK);
         UG_TextboxSetScrollEnabled(&window_1, id, settingsStacked && column ? 0 : selected);
+        if (!column)
+        {
+            UG_TextboxSetForeColor(&window_1, id, C_WHITE); /* a heading may have used this box */
+        }
     }
+}
+
+/**
+ * @brief  Show a group heading (yellow, not selectable) in a stacked menu row.
+ * @param  row   Row on the current page.
+ * @param  text  Heading, e.g. "D1 Device".
+ */
+void ScrnCommon_SettingsMenuHeader(uint8_t row, char *text)
+{
+    ScrnCommon_SettingsMenuRow(row, text, "", 0);
+    UG_TextboxSetForeColor(&window_1, 6 + row * 2, C_YELLOW);
 }
 
 /** @brief Finish a menu page: refresh the status bar and redraw. */

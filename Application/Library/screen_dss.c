@@ -7,16 +7,20 @@
 #include "config_store.h"
 #include "link_monitor.h"
 
-#define ITEM_COUNT    8
-/* Display order: device items first, then the motor's (editor item ids unchanged). */
-static const uint8_t menuOrder[ITEM_COUNT] = {7, 6, 4, 5, 0, 1, 2, 3};
+/* Two groups with a heading (KI-20): the device's settings, then the motor's.
+   Entries are editor item ids (unchanged) or a group heading. */
+#define GROUP_DEVICE  0xF0u
+#define GROUP_MOTOR   0xF1u
+#define ENTRY_COUNT   10
 #define ROWS_PER_PAGE 4
+static const uint8_t menuOrder[ENTRY_COUNT] = {GROUP_DEVICE, 7, 6, 4, GROUP_MOTOR, 5, 0, 1, 2, 3};
+#define FIRST_ITEM    1   /* the first entry that can be selected */
 
 extern SystemInfo_t systemInfo;
 
 uint8_t indexOfSettingMenu;
 
-static uint8_t menuIndex;
+static uint8_t menuIndex = FIRST_ITEM;
 
 static void init(void);
 static void render(void);
@@ -25,6 +29,7 @@ static void rightClicked(void);
 static void centerClicked(void);
 static void rightPressed(void);
 static void noAction(void);
+static uint8_t isGroup(uint8_t position);
 
 Screen_t deviceSettingScreen = {
     0,
@@ -45,7 +50,7 @@ Screen_t deviceSettingScreen = {
 /** @brief Select the first item next time the device setup menu opens. */
 void ScrnDss_ResetSelection(void)
 {
-    menuIndex = 0;
+    menuIndex = FIRST_ITEM;
 }
 
 static void init(void)
@@ -60,8 +65,8 @@ static void init(void)
 
 static void render(void)
 {
-    char *labels[] = {"Low-current alarm", "Alarm delay", "Lock", "Hide", "Delete device", "Motor name",
-                      "Auto status interval", "Device name"};
+    char *labels[] = {"Low-current alarm", "Alarm delay", "Lock", "Hide", "Delete device", "Name",
+                      "Auto status", "Name"};
     const MotorStorageData_t *module = ScrnCommon_CurrentMotor();
     uint8_t page = menuIndex / ROWS_PER_PAGE * ROWS_PER_PAGE;
     uint8_t item;
@@ -69,17 +74,30 @@ static void render(void)
     char value[32];
 
     ScrnCommon_SettingsMenuBegin(page);
-    ScrnCommon_SettingsMenuPage(page, ITEM_COUNT);
+    ScrnCommon_SettingsMenuPage(page, ENTRY_COUNT);
     for (uint8_t row = 0; row < ROWS_PER_PAGE; row++)
     {
         position = page + row;
         value[0] = '\0';
-        if (position >= ITEM_COUNT)
+        if (position >= ENTRY_COUNT)
         {
             ScrnCommon_SettingsMenuRow(row, NULL, NULL, 0);
             continue;
         }
         item = menuOrder[position];
+        if (item == GROUP_DEVICE)
+        {
+            snprintf(value, sizeof(value), "D%u Device", systemInfo.curDevice + 1);
+            ScrnCommon_SettingsMenuHeader(row, value);
+            continue;
+        }
+        if (item == GROUP_MOTOR)
+        {
+            ScrnCommon_MotorTag(value, sizeof(value), systemInfo.curDevice, systemInfo.curModule);
+            strcat(value, " Motor");
+            ScrnCommon_SettingsMenuHeader(row, value);
+            continue;
+        }
         switch (item)
         {
             case 0:
@@ -114,27 +132,43 @@ static void render(void)
     ScrnCommon_SettingsMenuUpdate();
 }
 
+/* Previous item; group headings are skipped. */
 static void leftClicked(void)
 {
+    uint8_t position = menuIndex;
+
     Main_SetBuzzerMode(eBuzzer_Mode_ShortBeep);
-    if (menuIndex)
+    while (position > 0)
     {
-        menuIndex--;
+        position--;
+        if (!isGroup(position))
+        {
+            menuIndex = position;
+            return;
+        }
     }
 }
 
+/* Next item; group headings are skipped. */
 static void rightClicked(void)
 {
+    uint8_t position = menuIndex;
+
     Main_SetBuzzerMode(eBuzzer_Mode_ShortBeep);
-    if (menuIndex + 1 < ITEM_COUNT)
+    while (position + 1 < ENTRY_COUNT)
     {
-        menuIndex++;
+        position++;
+        if (!isGroup(position))
+        {
+            menuIndex = position;
+            return;
+        }
     }
 }
 
 static void centerClicked(void)
 {
-    if (!ScrnEdss_CanEdit(menuOrder[menuIndex]))
+    if (isGroup(menuIndex) || !ScrnEdss_CanEdit(menuOrder[menuIndex]))
     {
         Main_SetBuzzerMode(eBuzzer_Mode_LongBeep);
         return;
@@ -153,4 +187,9 @@ static void rightPressed(void)
 
 static void noAction(void)
 {
+}
+
+static uint8_t isGroup(uint8_t position)
+{
+    return position >= ENTRY_COUNT || menuOrder[position] >= GROUP_DEVICE;
 }
