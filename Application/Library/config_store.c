@@ -251,22 +251,6 @@ uint8_t Config_DeviceHidden(uint8_t device)
     return TRUE;
 }
 
-/**
- * @brief  Hide or show every motor of a device (device manager).
- * @param  device  Index in storageData.devices.
- * @param  hidden  TRUE to hide.
- */
-void Config_SetDeviceHidden(uint8_t device, uint8_t hidden)
-{
-    for (uint8_t slot = 0; slot < MAXIMUM_MOTOR; slot++)
-    {
-        if (storageData.motors[slot].device == device)
-        {
-            storageData.motors[slot].hidden = hidden != FALSE;
-        }
-    }
-}
-
 static const Config_SlotHeader_t *slotHeader(uint8_t slot)
 {
     return (const Config_SlotHeader_t *)(slot ? CONFIG_SLOT_B : CONFIG_SLOT_A);

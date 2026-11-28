@@ -194,10 +194,13 @@ class UiConsistencyTests(h.FirmwareHarness):
         self.add(1);self.put(self.cfg(1,h.CFG_TYPE_CHAR),ord('M'))                  # device 1: 1 motor
         self.cpu.mem_write(self.mot(1,h.MOT_NAME),b'Pump\x00')
         self.name_device(0,'Tu dien 1');self.name_device(1,'Gieng')
+        self.cpu.mem_write(self.mot(0,h.MOT_NAME),b'Bom\x00');self.cpu.mem_write(self.mot(20,h.MOT_NAME),b'Fan\x00')
+        self.put(self.mot(20,h.MOT_HIDE),1)
         self.call('screen_dvm.o:init');self.call('screen_dvm.o:render')
-        rows=[t for t in self.text.values() if '[Visible]' in t]
-        self.assertIn('D1.Tu dien 1 [Visible] 2 motors',rows)
-        self.assertIn('D2.Gieng [Visible]',rows)
+        rows=[self.text[i] for i in (6,8,10)]                       # KI-19: one row per motor
+        self.assertEqual(rows,['D1.M1.Bom [Visible]','D1.M2.Fan [Hidden]','D2.M1.Pump [Visible]'])
+        self.assertEqual(self.text[3],'Hide')                       # selected M1 is visible
+        self.put(self.mot(20,h.MOT_HIDE),0)
         self.put(self.dev(1,h.DEV_CONNECTION_ERROR),1)                               # device 1 lost its link
         self.put(self.dev(1,0),1)                                                    # devicesInfo[1].index, set at boot
         self.select(1)

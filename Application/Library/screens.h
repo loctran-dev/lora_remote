@@ -168,7 +168,7 @@ void ScrnCommon_EditCharactersUpdate(uint8_t position);
 
 /* Implemented by individual screens (screen_*.c) */
 
-uint8_t ScrnDvm_SelectedDevice(void);
+const MotorStorageData_t *ScrnDvm_SelectedMotor(void);
 void ScrnDcs_ShowMotorLocked(uint8_t motorPower);
 uint8_t ScrnDcs_IsScheduleEditing(void);
 void ScrnDss_ResetSelection(void);

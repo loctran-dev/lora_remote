@@ -200,7 +200,7 @@ class PairingTests(h.FirmwareHarness):
         self.assertEqual(self.call("Config_DeviceHidden", 0) & 0xFF, 0)
         self.put(self.mot(slots[0], MOT_HIDE), 1)
         self.assertEqual(self.call("Config_DeviceHidden", 0) & 0xFF, 0)       # module 1 still visible
-        self.call("Config_SetDeviceHidden", 0, 1)
+        self.put(self.mot(slots[1], MOT_HIDE), 1)                              # every motor hidden
         self.assertEqual(self.call("Config_DeviceHidden", 0) & 0xFF, 1)
         self.assertEqual([self.get(self.mot(s, MOT_HIDE)) for s in slots.values()], [1, 1])
         self.assertEqual(self.call("Config_DeviceHidden", 7) & 0xFF, 1)       # no motors at all

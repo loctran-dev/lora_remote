@@ -260,13 +260,27 @@ class VisibilityTests(FirmwareHarness):
         self.select(0)
         self.put(symbol("managerCount")[0], 1)
         self.put(symbol("managerSelected")[0], 0)
-        self.put(symbol("managerIds")[0], 2)
+        self.put(symbol("managerSlots")[0], 2)                      # pool slot of device 2's motor
         self.call("screen_dvm.o:centerClicked")
         self.assertEqual(self.call("ScrnCommon_DeviceVisible", 2), 1)
         self.assertEqual(self.get(self.system + 60), 0)
         self.assertEqual(self.get(self.mot(2, MOT_LOCK)), 1)
         self.assertEqual(self.get(self.mot(2, MOT_HIDE)), 0)
         self.assertEqual(self.get(self.system + 62), 1)
+
+    def test_manager_hides_one_motor_and_keeps_the_others(self):
+        # KI-19: device 0 drives modules 0 (slot 0) and 1 (slot 20); the manager lists both.
+        self.add(0)
+        self.put(self.mot(20, MOT_DEVICE), 0)
+        self.put(self.mot(20, MOT_MODULE), 1)
+        self.put(self.mot(0, MOT_HIDE), 1)                          # M1 hidden on purpose
+        self.put(symbol("managerCount")[0], 2)                      # list built by init (test_ui_consistency)
+        self.cpu.mem_write(symbol("managerSlots")[0], bytes([0, 20]))
+        self.put(symbol("managerSelected")[0], 1)
+        self.call("screen_dvm.o:centerClicked")                     # hide M2
+        self.assertEqual([self.get(self.mot(s, MOT_HIDE)) for s in (0, 20)], [1, 1])
+        self.call("screen_dvm.o:centerClicked")                     # show M2 again
+        self.assertEqual([self.get(self.mot(s, MOT_HIDE)) for s in (0, 20)], [1, 0])  # M1 stays hidden
 
     def test_manager_navigation_and_empty_toggle(self):
         selected = symbol("managerSelected")[0]

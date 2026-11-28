@@ -374,12 +374,12 @@ static void CDC_ButtonCommand(void)
   Power_UserActivity();
   callback();
   if (currentScreen == &deviceManagerScreen) {
-    uint8_t id = ScrnDvm_SelectedDevice();
-    if (id < MAXIMUM_DEVICE) {
+    const MotorStorageData_t *motor = ScrnDvm_SelectedMotor();
+    if (motor != NULL) {
+      /* The selected motor's own flags (KI-19, KI-21). */
       echoLength = sprintf((char*)UserRxBufferFS,
-        "OK BTN %s %s SCREEN=DEVICE_MANAGER DEV=%u HIDE=%u LOCK=%u\n",
-        button, action, id + 1, Config_DeviceHidden(id),
-        Config_Motor(id, 0) != NULL && Config_Motor(id, 0)->locked);
+        "OK BTN %s %s SCREEN=DEVICE_MANAGER DEV=%u MOT=%u HIDE=%u LOCK=%u\n",
+        button, action, motor->device + 1, motor->module + 1, motor->hidden, motor->locked);
       return;
     }
   }

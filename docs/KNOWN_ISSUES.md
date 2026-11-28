@@ -54,20 +54,6 @@ to that commit.
   and recreate the missing ones in sanitizeMotors; tell the user at pairing
   when a device has more motors than MAXIMUM_MODULE.
 
-### KI-19: Device manager Hide/Show overwrites the per-motor Hide setting
-
-- Where: `Application/Library/screen_dvm.c:188`,
-  `Application/Library/config_store.c:225` (Config_DeviceHidden,
-  Config_SetDeviceHidden).
-- Problem: a device counts as hidden only when every motor is hidden, and the
-  toggle hides or shows every motor.
-- Effect: with only M12 hidden the manager shows the device as "Visible";
-  Hide then Show makes M12 visible again although the user hid it on purpose.
-  There is no "partly hidden" state.
-- Fix (proposed): show "Partly hidden" when some motors are hidden, and keep
-  the per-motor flags (e.g. remember them, or only hide/show the whole device
-  without touching motor flags).
-
 ### KI-20: Auto status is a device setting but appears in each motor's settings
 
 - Where: `Application/Library/screen_edss.c:631-634` (isMotorItem,
@@ -77,16 +63,6 @@ to that commit.
 - Effect: changing it on M12 also changes M11, and nothing on screen says so.
 - Fix (proposed): label it as a device setting (e.g. "Device auto status") or
   move it to the device manager.
-
-### KI-21: USB BTN reply reports LOCK of module 0 only
-
-- Where: `Application/USB_DEVICE/App/usbd_cdc_if.c:380` (CDC_ButtonCommand,
-  device manager reply).
-- Problem: `LOCK=` is taken from Config_Motor(id, 0).
-- Effect: on a device with several motors the test/USB tools see only M11's
-  lock. No effect on the user interface.
-- Fix (proposed): report the lock of every motor (e.g. `LOCK=01` per module)
-  or say "any motor locked".
 
 ### KI-24: Only one remote per network
 
@@ -520,6 +496,41 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   0x10 software, 0x20/0x40 watchdog, 0x80 low power); flags are cleared at boot.
 
 ## Fixed
+
+### KI-21: USB BTN reply reports LOCK of module 0 only
+
+- Fixed: 2026-11-28, commit "fix: device manager hides and shows each motor (KI-19)".
+- How: the BTN reply on the device manager reports the selected motor:
+  DEV=<n> MOT=<n> HIDE=<flag> LOCK=<flag> (ScrnDvm_SelectedMotor).
+- Where: `Application/USB_DEVICE/App/usbd_cdc_if.c:380` (CDC_ButtonCommand,
+  device manager reply).
+- Problem: `LOCK=` is taken from Config_Motor(id, 0).
+- Effect: on a device with several motors the test/USB tools see only M11's
+  lock. No effect on the user interface.
+- Fix (proposed): report the lock of every motor (e.g. `LOCK=01` per module)
+  or say "any motor locked".
+
+### KI-19: Device manager Hide/Show overwrites the per-motor Hide setting
+
+- Fixed: 2026-11-28, commit "fix: device manager hides and shows each motor (KI-19)".
+- How: the device manager lists every motor (D1.M2.<name> [Visible
+Hidden],
+  hidden ones greyed) and CENTER toggles only the selected motor's hidden flag;
+  other motors keep theirs. A device still counts as hidden when all its motors
+  are. Config_SetDeviceHidden() is removed.
+- Tested in test_visibility (hide/show M2 keeps M1 hidden) and test_ui_consistency
+  (one row per motor); bench: hide/show D1.M1 from the manager.
+- Where: `Application/Library/screen_dvm.c:188`,
+  `Application/Library/config_store.c:225` (Config_DeviceHidden,
+  Config_SetDeviceHidden).
+- Problem: a device counts as hidden only when every motor is hidden, and the
+  toggle hides or shows every motor.
+- Effect: with only M12 hidden the manager shows the device as "Visible";
+  Hide then Show makes M12 visible again although the user hid it on purpose.
+  There is no "partly hidden" state.
+- Fix (proposed): show "Partly hidden" when some motors are hidden, and keep
+  the per-motor flags (e.g. remember them, or only hide/show the whole device
+  without touching motor flags).
 
 ### KI-16: Timers on two motors in a row lose the first request
 

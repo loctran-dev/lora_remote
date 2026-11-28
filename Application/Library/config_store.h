@@ -44,7 +44,6 @@ uint8_t Config_CanAllocateMotors(uint8_t device, uint8_t count);
 uint8_t Config_AllocateMotors(uint8_t device, uint8_t count);
 void Config_FreeMotors(uint8_t device);
 uint8_t Config_DeviceHidden(uint8_t device);
-void Config_SetDeviceHidden(uint8_t device, uint8_t hidden);
 char *Config_DeviceName(uint8_t device);
 
 #endif

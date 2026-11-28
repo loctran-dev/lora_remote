@@ -8,8 +8,9 @@
 #define MANAGER_ROWS 4
 
 
-/* Every paired device, including hidden ones. */
-static uint8_t managerIds[MAXIMUM_DEVICE];
+/* Every motor of every paired device (storageData.motors slots, by device then
+   module), hidden ones included: Hide/Show is per motor (KI-19). */
+static uint8_t managerSlots[MAXIMUM_MOTOR];
 static uint8_t managerCount;
 static uint8_t managerSelected;
 static uint8_t managerPage = 0xFF;
@@ -26,7 +27,7 @@ static void createWindow(void);
 static void createText(UG_TEXTBOX *box, uint8_t id, int x, int y, int xe, int ye,
     char *text, UG_COLOR background);
 
-/* LEFT/RIGHT select a device, CENTER toggles Hide/Show; hold LEFT, RIGHT or CENTER to go back. */
+/* LEFT/RIGHT select a motor, CENTER toggles its Hide/Show; hold LEFT, RIGHT or CENTER to go back. */
 Screen_t deviceManagerScreen = {
     0,
     init,
@@ -44,36 +45,42 @@ Screen_t deviceManagerScreen = {
 };
 
 /**
- * @brief  Device highlighted in the device manager.
- * @return Device index, or MAXIMUM_DEVICE if none.
+ * @brief  Motor highlighted in the device manager.
+ * @return Its storageData.motors entry, or NULL if none.
  */
-uint8_t ScrnDvm_SelectedDevice(void)
+const MotorStorageData_t *ScrnDvm_SelectedMotor(void)
 {
-    return managerSelected < managerCount ? managerIds[managerSelected] : MAXIMUM_DEVICE;
+    return managerSelected < managerCount ? &storageData.motors[managerSlots[managerSelected]] : NULL;
 }
 
 static void init(void)
 {
     UG_TEXTBOX *rows[] = {&textbox_7, &textbox_9, &textbox_11, &textbox_13};
 
-    /* List every paired device, including hidden ones. */
+    /* List every motor of every paired device, including hidden ones. */
     managerCount = 0;
     managerSelected = 0;
     managerPage = 0xFF;
     for (uint8_t id = 0; id < MAXIMUM_DEVICE; id++)
     {
-        if (!storageData.devices[id].deleted)
+        for (uint8_t module = 0; module < MAXIMUM_MODULE && !storageData.devices[id].deleted; module++)
         {
-            managerIds[managerCount++] = id;
+            int8_t slot = Config_MotorSlot(id, module);
+
+            if (slot >= 0 && managerCount < MAXIMUM_MOTOR)
+            {
+                managerSlots[managerCount++] = (uint8_t)slot;
+            }
         }
     }
 
     createWindow();
     ScrnCommon_StatusBarCreate();
-    createText(&textbox_6, 5, 0, 20, 127, 37, "Device manager", C_DARK_SLATE_BLUE);
+    ScrnCommon_TitleCreate(0, 20, 127, 37, C_DARK_SLATE_BLUE);
+    ScrnCommon_TitleSet("Device manager", "", "");
     for (uint8_t row = 0; row < MANAGER_ROWS; row++)
     {
-        createText(rows[row], 6 + row * 2, 0, 42 + row * 22, 127, 62 + row * 22, "", C_BLACK);
+        createText(rows[row], 6 + row * 2, 2, 42 + row * 22, 127, 62 + row * 22, "", C_BLACK); /* 2 px inset */
     }
     createText(&textbox_15, 20, 0, 130, 127, 141, "", C_BLACK);
     UG_TextboxSetScrollEnabled(&window_1, 20, 0);
@@ -90,7 +97,7 @@ static void render(void)
     char text[96];
     uint8_t item;
     uint8_t id;
-    uint8_t motors;
+    const MotorStorageData_t *motor;
 
     if (pageChanged)
     {
@@ -99,7 +106,7 @@ static void render(void)
         managerPage = page;
     }
 
-    /* Device rows. */
+    /* Motor rows. */
     for (uint8_t row = 0; row < MANAGER_ROWS; row++)
     {
         item = page + row;
@@ -116,17 +123,13 @@ static void render(void)
         {
             UG_TextboxShow(&window_1, id);
         }
-        motors = 0;
-        for (uint8_t module = 0; module < MAXIMUM_MODULE; module++)
-        {
-            motors += Config_Motor(managerIds[item], module) != NULL;
-        }
-        /* A device row: "D<device>. <device name> [state]", plus the motor count when it has several. */
-        snprintf(text, sizeof(text), motors > 1 ? "D%u.%.19s [%s] %u motors" : "D%u.%.19s [%s]",
-            managerIds[item] + 1, ScrnCommon_DeviceName(managerIds[item]),
-            Config_DeviceHidden(managerIds[item]) ? "Hidden" : "Visible", motors);
+        /* A motor row: "D1.M2.<motor name> [state]"; a hidden motor is greyed. */
+        motor = &storageData.motors[managerSlots[item]];
+        snprintf(text, sizeof(text), "D%u.M%u.%.19s [%s]", motor->device + 1, motor->module + 1, motor->name,
+            motor->hidden ? "Hidden" : "Visible");
         UG_TextboxSetText(&window_1, id, text);
         UG_TextboxSetBackColor(&window_1, id, item == managerSelected ? C_DIM_GRAY : C_BLACK);
+        UG_TextboxSetForeColor(&window_1, id, motor->hidden ? C_DARK_GRAY : C_WHITE);
         UG_TextboxSetScrollEnabled(&window_1, id, item == managerSelected);
     }
 
@@ -142,7 +145,7 @@ static void render(void)
     }
     UG_TextboxSetText(&window_1, 20, text);
     UG_TextboxSetText(&window_1, 3, !managerCount ? "" :
-        Config_DeviceHidden(managerIds[managerSelected]) ? "Show" : "Hide");
+        storageData.motors[managerSlots[managerSelected]].hidden ? "Show" : "Hide");
     ScrnCommon_StatusBarUpdate();
     UG_Update();
 }
@@ -165,17 +168,17 @@ static void rightClicked(void)
     }
 }
 
-/* Toggle Hide/Show of the selected device and save it. */
+/* Toggle Hide/Show of the selected motor only and save it (other motors keep theirs). */
 static void centerClicked(void)
 {
-    uint8_t id;
+    MotorStorageData_t *motor;
 
     if (!managerCount)
     {
         return;
     }
-    id = managerIds[managerSelected];
-    Config_SetDeviceHidden(id, !Config_DeviceHidden(id)); /* all motors of the device */
+    motor = &storageData.motors[managerSlots[managerSelected]];
+    motor->hidden = !motor->hidden;
     ScrnCommon_SaveDeviceSettings();
 }
 
