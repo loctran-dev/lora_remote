@@ -454,6 +454,21 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
 - 2026-11-28: DIAG now shows RESET=<flags> (0x04 pin, 0x08 power-on/brown-out,
   0x10 software, 0x20/0x40 watchdog, 0x80 low power); flags are cleared at boot.
 
+### KI-33: After pairing the slave stays in configuration mode until CONFIRM
+
+- Found: 2026-11-28 on the bench (KI-27 test).
+- Where: lora_device `Core/Src/main.c` (only a long CONFIRM press or a reboot
+  sets SYSSTATE_RUNNING), `Library/commandHandlers.c` handleConfigConnection.
+- Problem: CMD_CONFIG_CONNECTION stores the new address, but the slave keeps
+  listening on the configuration network until someone holds CONFIRM on it
+  (or it restarts). The remote shows "Connected!" meanwhile.
+- Effect: after re-pairing (also after CMD_UNPAIR) the device sends no status
+  and the remote reports a lost link after LOST seconds unless the user goes
+  to the slave. On the bench a SWD reset brought it up with the new address
+  and status every 15 s.
+- Fix (proposed): switch to RUNNING with the new address shortly (e.g. 500 ms)
+  after a successful CONFIG_CONNECTION reply, as CMD_UNPAIR does the other way.
+
 ## Fixed
 
 ### KI-20: Auto status is a device setting but appears in each motor's settings
@@ -506,8 +521,9 @@ to that commit.
   reboot it uses its old address again. findFreeNodeId() therefore skips the
   ids kept in deleted slots and reuses one only when no other id is left.
 - Tested in test_status_protocol (UnpairTests), test_pairing (deleted id not
-  handed out) and lora_device test_unpair. Not yet tried on the bench: the
-  slave could not be flashed (ST-LINK DEV_CONNECT_ERR).
+  handed out) and lora_device test_unpair. Bench 2026-11-28 (slave flashed):
+  deleting D1 put the slave in configuration mode (the pairing scan found it
+  at once); re-paired as node 0x09, not the retired 0x01. See KI-33.
 - Where: `Application/Library/screen_edss.c:616-620` (delete only sets
   `deleted` and frees the motor slots), `findFreeNodeId()`.
 - Problem: the slave keeps its net and node id and still obeys commands for
