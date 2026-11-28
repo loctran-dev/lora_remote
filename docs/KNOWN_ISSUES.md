@@ -118,6 +118,169 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   attempts when other devices are also silent, or probe the next device while
   waiting for a reply.
 
+### KI-33: After pairing the slave stays in configuration mode until CONFIRM
+
+- Found: 2026-11-28 on the bench (KI-27 test).
+- Where: lora_device `Core/Src/main.c` (only a long CONFIRM press or a reboot
+  sets SYSSTATE_RUNNING), `Library/commandHandlers.c` handleConfigConnection.
+- Problem: CMD_CONFIG_CONNECTION stores the new address, but the slave keeps
+  listening on the configuration network until someone holds CONFIRM on it
+  (or it restarts). The remote shows "Connected!" meanwhile.
+- Effect: after re-pairing (also after CMD_UNPAIR) the device sends no status
+  and the remote reports a lost link after LOST seconds unless the user goes
+  to the slave. On the bench a SWD reset brought it up with the new address
+  and status every 15 s.
+- Fix (proposed): switch to RUNNING with the new address shortly (e.g. 500 ms)
+  after a successful CONFIG_CONNECTION reply, as CMD_UNPAIR does the other way.
+
+## Fixed
+
+### KI-20: Auto status is a device setting but appears in each motor's settings
+
+- Fixed: 2026-11-28, commit "feat: device and motor groups in device setup (KI-20)".
+- How: device setup (D1.M2 Setup) has two groups with a yellow heading that
+  cannot be selected: D1 Device (Name, Auto status, Delete device), then
+  D1.M2 Motor (Name, Low-current alarm, Alarm delay, Lock, Hide). LEFT/RIGHT
+  skip the headings (ScrnCommon_SettingsMenuHeader); editor item ids unchanged.
+- Tested in test_device_menu and test_screen_fixes; bench screenshots of pages 1-3.
+- Where: `Application/Library/screen_edss.c:631-634` (isMotorItem,
+  ITEM_AUTO_STATUS).
+- Problem: the code treats ITEM_AUTO_STATUS as a device setting, but the item
+  is listed in the settings of M11, M12, ...
+- Effect: changing it on M12 also changes M11, and nothing on screen says so.
+- Fix (proposed): label it as a device setting (e.g. "Device auto status") or
+  move it to the device manager.
+
+### KI-15: History can only be viewed per device, not per motor
+
+- Fixed: 2026-11-28, commit "feat: motor history from the monitor (KI-15)".
+- How: CENTER on the monitor opens ScrnHs_OpenMotorHistory(device, module):
+  the list keeps that motor's events and the device's own events (link lost /
+  restored) and drops other motors' events; it is titled D1.M2.<motor name>.
+  History from the main menu (device picker) still lists the whole device.
+- Tested in test_history_ui (M2 list: link + M2 events only; menu: all four);
+  bench: monitor -> history shows D1.M1.Default.
+- Where: `Application/Library/screen_hs.c` (picker, list, ScrnHs_OpenDeviceHistory).
+- Problem: the picker lists devices ("M1", "M2") and the list shows every
+  event of the chosen device, all motors mixed. Opening history from the
+  control screen while M12 is shown also opens the whole device's list.
+  Since KI-12 each event records its motor (list prefix "M12 " on devices
+  with several motors, detail title "M12 Event"), but nothing filters by it.
+- Effect: on a device with several motors the user cannot see the history of
+  one motor only.
+- Fix (proposed): when opened from the control screen, show only the events
+  of the motor on screen plus the device's link events; from the main menu
+  keep the per-device view. Alternative: list motors ("M11", "M12", ...) in
+  the picker instead of devices.
+
+Found 2026-11-27 reviewing multi-motor handling at f70ff46; line numbers refer
+to that commit.
+
+### KI-27: Deleting a device does not tell the slave; its node id can be reused
+
+- Fixed: 2026-11-28, commit "fix: tell a deleted device to leave, do not reuse its node id (KI-27)".
+- How: deleting a device queues CMD_UNPAIR (0x0A; 0x09 is CMD_HISTORY) three
+  times to its node. The slave (lora_device 000ec8f) acknowledges, switches
+  the motor off and enters configuration mode; this is not stored, so after a
+  reboot it uses its old address again. findFreeNodeId() therefore skips the
+  ids kept in deleted slots and reuses one only when no other id is left.
+- Tested in test_status_protocol (UnpairTests), test_pairing (deleted id not
+  handed out) and lora_device test_unpair. Bench 2026-11-28 (slave flashed):
+  deleting D1 put the slave in configuration mode (the pairing scan found it
+  at once); re-paired as node 0x09, not the retired 0x01. See KI-33.
+- Where: `Application/Library/screen_edss.c:616-620` (delete only sets
+  `deleted` and frees the motor slots), `findFreeNodeId()`.
+- Problem: the slave keeps its net and node id and still obeys commands for
+  them. findFreeNodeId() hands the freed node id to the next paired device.
+- Effect: a deleted but powered slave and a newly paired one share an
+  address: both switch on the same command and both reply, so their replies
+  collide.
+- Fix (proposed): send an "unpair" command when deleting (slave returns to
+  the configuration network), and/or do not reuse a freed node id until the
+  pool of ids runs out.
+
+### KI-21: USB BTN reply reports LOCK of module 0 only
+
+- Fixed: 2026-11-28, commit "fix: device manager hides and shows each motor (KI-19)".
+- How: the BTN reply on the device manager reports the selected motor:
+  DEV=<n> MOT=<n> HIDE=<flag> LOCK=<flag> (ScrnDvm_SelectedMotor).
+- Where: `Application/USB_DEVICE/App/usbd_cdc_if.c:380` (CDC_ButtonCommand,
+  device manager reply).
+- Problem: `LOCK=` is taken from Config_Motor(id, 0).
+- Effect: on a device with several motors the test/USB tools see only M11's
+  lock. No effect on the user interface.
+- Fix (proposed): report the lock of every motor (e.g. `LOCK=01` per module)
+  or say "any motor locked".
+
+### KI-19: Device manager Hide/Show overwrites the per-motor Hide setting
+
+- Fixed: 2026-11-28, commit "fix: device manager hides and shows each motor (KI-19)".
+- How: the device manager lists every motor (D1.M2.<name> [Visible
+Hidden],
+  hidden ones greyed) and CENTER toggles only the selected motor's hidden flag;
+  other motors keep theirs. A device still counts as hidden when all its motors
+  are. Config_SetDeviceHidden() is removed.
+- Tested in test_visibility (hide/show M2 keeps M1 hidden) and test_ui_consistency
+  (one row per motor); bench: hide/show D1.M1 from the manager.
+- Where: `Application/Library/screen_dvm.c:188`,
+  `Application/Library/config_store.c:225` (Config_DeviceHidden,
+  Config_SetDeviceHidden).
+- Problem: a device counts as hidden only when every motor is hidden, and the
+  toggle hides or shows every motor.
+- Effect: with only M12 hidden the manager shows the device as "Visible";
+  Hide then Show makes M12 visible again although the user hid it on purpose.
+  There is no "partly hidden" state.
+- Fix (proposed): show "Partly hidden" when some motors are hidden, and keep
+  the per-motor flags (e.g. remember them, or only hide/show the whole device
+  without touching motor flags).
+
+### KI-16: Timers on two motors in a row lose the first request
+
+- Fixed: 2026-11-28, commit "fix: track one timer request per motor (KI-16)".
+- How: schedule.c keeps one request per motor (SCHEDULE_SLOTS = 8): a timer on
+  another motor gets its own slot (same motor: replaced; all busy: the oldest).
+  Resend, timeout, transmit filter, reply and status confirmation work per slot.
+  Schedule_QueueFailed/GetRequestState refer to the latest request.
+- Tested in test_schedule_transaction (two motors: both sent, resent and
+  confirmed separately); bench auto-OFF check (check_schedule_hardware) passes.
+- Where: `Application/Library/schedule.c` (single `scheduleRequest`,
+  Schedule_Track, Schedule_ShouldTransmit:82, Schedule_HandleResponse).
+- Problem: only one schedule request is tracked for the whole remote.
+  Schedule_Track() replaces it, and Schedule_ShouldTransmit() drops every
+  queued CMD_SET_SCHEDULE that is not the tracked one.
+- Effect: set a timer on M11, step to M12 and set one there. If M11's request
+  is still queued it is never sent; if it was sent, its reply is rejected, so
+  there is no beep and no 3 s resend, and M11 only shows the timer after its
+  next status. Rare with one motor per device, easy now on one device.
+- Fix (proposed): track one request per motor (small array or queue), or
+  refuse a new timer while Schedule_IsWaiting().
+
+### KI-32: A lost link was only a 6 s notice; status was off by default
+
+- Type: feature request (2026-11-28).
+- Fixed: 2026-11-28, commit "feat: lost link on the alarm screen, auto status 15 s (KI-32)";
+  slave defaults in lora_device "feat: auto status 15 s by default".
+- Before: a failed probe beeped three times and showed "NO STATUS" for 6 s
+  (ScrnDcs_ShowConnectionError); new pairings had auto status 0, so the
+  remote learned changes only from its own probes.
+- How: Alarm_ReportLinkLost() queues a device-level entry (module
+  ALARM_MODULE_LINK) on the KI-17 alarm screen: `D2. <device name>`, "No link",
+  "Since:" remote time, continuous buzzer, CENTER acknowledges, editors and
+  pairing are not replaced, a hidden device raises nothing. A link that
+  returns first marks the entry "LINK BACK" and stops the buzzer. After OK,
+  device control shows "!Error" in the RSSI box, as before, until a status
+  arrives; any packet from a lost device asks for its status at once.
+- Defaults: auto status 15 s for a new pairing and for invalid link
+  settings (LINK_DEFAULT_AUTO_STATUS_SECONDS, slave AUTO_STATUS_DEFAULT_SECONDS
+  also at boot without a record and for records older than the field);
+  link timeout 45 s for invalid settings (three statuses). Stored settings
+  are not changed; existing pairings keep their values.
+- USB: ALARM shows LINK_LOST/LINK_BACK, SCREEN reports ALARM, DIAG shows
+  RESET=<RCC_CSR flags of this boot> (see KI-31).
+- Tested in test_alarm, test_link_monitor, test_ui_consistency, test_pairing;
+  bench: slave in configuration mode -> alarm screen after the probes, OK ->
+  CONTROL with "!Error", slave back -> link and status restored.
+
 ### KI-30: Device control keeps the old ON/OFF state after a power command
 
 - Fixed: 2026-11-27, commit "fix: show the motor state after a power command (KI-30)".
@@ -439,7 +602,7 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
 
 ### KI-31: Remote restarted once during an alarm (cause unknown)
 
-- Closed 2026-11-27: not a firmware fault; the user touched the remote, which
+- Closed: 2026-11-27, not a firmware fault; the user touched the remote, which
   restarted it. Kept for the reset-cause idea below.
 - Found: 2026-11-27 on the bench, firmware CRC 65850F42 (KI-17 + KI-22).
 - Seen: uptime (LINK NOW) shows a restart about 18 s after a low-current
@@ -453,169 +616,6 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   software one next time.
 - 2026-11-28: DIAG now shows RESET=<flags> (0x04 pin, 0x08 power-on/brown-out,
   0x10 software, 0x20/0x40 watchdog, 0x80 low power); flags are cleared at boot.
-
-### KI-33: After pairing the slave stays in configuration mode until CONFIRM
-
-- Found: 2026-11-28 on the bench (KI-27 test).
-- Where: lora_device `Core/Src/main.c` (only a long CONFIRM press or a reboot
-  sets SYSSTATE_RUNNING), `Library/commandHandlers.c` handleConfigConnection.
-- Problem: CMD_CONFIG_CONNECTION stores the new address, but the slave keeps
-  listening on the configuration network until someone holds CONFIRM on it
-  (or it restarts). The remote shows "Connected!" meanwhile.
-- Effect: after re-pairing (also after CMD_UNPAIR) the device sends no status
-  and the remote reports a lost link after LOST seconds unless the user goes
-  to the slave. On the bench a SWD reset brought it up with the new address
-  and status every 15 s.
-- Fix (proposed): switch to RUNNING with the new address shortly (e.g. 500 ms)
-  after a successful CONFIG_CONNECTION reply, as CMD_UNPAIR does the other way.
-
-## Fixed
-
-### KI-20: Auto status is a device setting but appears in each motor's settings
-
-- Fixed: 2026-11-28, commit "feat: device and motor groups in device setup (KI-20)".
-- How: device setup (D1.M2 Setup) has two groups with a yellow heading that
-  cannot be selected: D1 Device (Name, Auto status, Delete device), then
-  D1.M2 Motor (Name, Low-current alarm, Alarm delay, Lock, Hide). LEFT/RIGHT
-  skip the headings (ScrnCommon_SettingsMenuHeader); editor item ids unchanged.
-- Tested in test_device_menu and test_screen_fixes; bench screenshots of pages 1-3.
-- Where: `Application/Library/screen_edss.c:631-634` (isMotorItem,
-  ITEM_AUTO_STATUS).
-- Problem: the code treats ITEM_AUTO_STATUS as a device setting, but the item
-  is listed in the settings of M11, M12, ...
-- Effect: changing it on M12 also changes M11, and nothing on screen says so.
-- Fix (proposed): label it as a device setting (e.g. "Device auto status") or
-  move it to the device manager.
-
-### KI-15: History can only be viewed per device, not per motor
-
-- Fixed: 2026-11-28, commit "feat: motor history from the monitor (KI-15)".
-- How: CENTER on the monitor opens ScrnHs_OpenMotorHistory(device, module):
-  the list keeps that motor's events and the device's own events (link lost /
-  restored) and drops other motors' events; it is titled D1.M2.<motor name>.
-  History from the main menu (device picker) still lists the whole device.
-- Tested in test_history_ui (M2 list: link + M2 events only; menu: all four);
-  bench: monitor -> history shows D1.M1.Default.
-- Where: `Application/Library/screen_hs.c` (picker, list, ScrnHs_OpenDeviceHistory).
-- Problem: the picker lists devices ("M1", "M2") and the list shows every
-  event of the chosen device, all motors mixed. Opening history from the
-  control screen while M12 is shown also opens the whole device's list.
-  Since KI-12 each event records its motor (list prefix "M12 " on devices
-  with several motors, detail title "M12 Event"), but nothing filters by it.
-- Effect: on a device with several motors the user cannot see the history of
-  one motor only.
-- Fix (proposed): when opened from the control screen, show only the events
-  of the motor on screen plus the device's link events; from the main menu
-  keep the per-device view. Alternative: list motors ("M11", "M12", ...) in
-  the picker instead of devices.
-
-Found 2026-11-27 reviewing multi-motor handling at f70ff46; line numbers refer
-to that commit.
-
-### KI-27: Deleting a device does not tell the slave; its node id can be reused
-
-- Fixed: 2026-11-28, commit "fix: tell a deleted device to leave, do not reuse its node id (KI-27)".
-- How: deleting a device queues CMD_UNPAIR (0x0A; 0x09 is CMD_HISTORY) three
-  times to its node. The slave (lora_device 000ec8f) acknowledges, switches
-  the motor off and enters configuration mode; this is not stored, so after a
-  reboot it uses its old address again. findFreeNodeId() therefore skips the
-  ids kept in deleted slots and reuses one only when no other id is left.
-- Tested in test_status_protocol (UnpairTests), test_pairing (deleted id not
-  handed out) and lora_device test_unpair. Bench 2026-11-28 (slave flashed):
-  deleting D1 put the slave in configuration mode (the pairing scan found it
-  at once); re-paired as node 0x09, not the retired 0x01. See KI-33.
-- Where: `Application/Library/screen_edss.c:616-620` (delete only sets
-  `deleted` and frees the motor slots), `findFreeNodeId()`.
-- Problem: the slave keeps its net and node id and still obeys commands for
-  them. findFreeNodeId() hands the freed node id to the next paired device.
-- Effect: a deleted but powered slave and a newly paired one share an
-  address: both switch on the same command and both reply, so their replies
-  collide.
-- Fix (proposed): send an "unpair" command when deleting (slave returns to
-  the configuration network), and/or do not reuse a freed node id until the
-  pool of ids runs out.
-
-### KI-21: USB BTN reply reports LOCK of module 0 only
-
-- Fixed: 2026-11-28, commit "fix: device manager hides and shows each motor (KI-19)".
-- How: the BTN reply on the device manager reports the selected motor:
-  DEV=<n> MOT=<n> HIDE=<flag> LOCK=<flag> (ScrnDvm_SelectedMotor).
-- Where: `Application/USB_DEVICE/App/usbd_cdc_if.c:380` (CDC_ButtonCommand,
-  device manager reply).
-- Problem: `LOCK=` is taken from Config_Motor(id, 0).
-- Effect: on a device with several motors the test/USB tools see only M11's
-  lock. No effect on the user interface.
-- Fix (proposed): report the lock of every motor (e.g. `LOCK=01` per module)
-  or say "any motor locked".
-
-### KI-19: Device manager Hide/Show overwrites the per-motor Hide setting
-
-- Fixed: 2026-11-28, commit "fix: device manager hides and shows each motor (KI-19)".
-- How: the device manager lists every motor (D1.M2.<name> [Visible
-Hidden],
-  hidden ones greyed) and CENTER toggles only the selected motor's hidden flag;
-  other motors keep theirs. A device still counts as hidden when all its motors
-  are. Config_SetDeviceHidden() is removed.
-- Tested in test_visibility (hide/show M2 keeps M1 hidden) and test_ui_consistency
-  (one row per motor); bench: hide/show D1.M1 from the manager.
-- Where: `Application/Library/screen_dvm.c:188`,
-  `Application/Library/config_store.c:225` (Config_DeviceHidden,
-  Config_SetDeviceHidden).
-- Problem: a device counts as hidden only when every motor is hidden, and the
-  toggle hides or shows every motor.
-- Effect: with only M12 hidden the manager shows the device as "Visible";
-  Hide then Show makes M12 visible again although the user hid it on purpose.
-  There is no "partly hidden" state.
-- Fix (proposed): show "Partly hidden" when some motors are hidden, and keep
-  the per-motor flags (e.g. remember them, or only hide/show the whole device
-  without touching motor flags).
-
-### KI-16: Timers on two motors in a row lose the first request
-
-- Fixed: 2026-11-28, commit "fix: track one timer request per motor (KI-16)".
-- How: schedule.c keeps one request per motor (SCHEDULE_SLOTS = 8): a timer on
-  another motor gets its own slot (same motor: replaced; all busy: the oldest).
-  Resend, timeout, transmit filter, reply and status confirmation work per slot.
-  Schedule_QueueFailed/GetRequestState refer to the latest request.
-- Tested in test_schedule_transaction (two motors: both sent, resent and
-  confirmed separately); bench auto-OFF check (check_schedule_hardware) passes.
-- Where: `Application/Library/schedule.c` (single `scheduleRequest`,
-  Schedule_Track, Schedule_ShouldTransmit:82, Schedule_HandleResponse).
-- Problem: only one schedule request is tracked for the whole remote.
-  Schedule_Track() replaces it, and Schedule_ShouldTransmit() drops every
-  queued CMD_SET_SCHEDULE that is not the tracked one.
-- Effect: set a timer on M11, step to M12 and set one there. If M11's request
-  is still queued it is never sent; if it was sent, its reply is rejected, so
-  there is no beep and no 3 s resend, and M11 only shows the timer after its
-  next status. Rare with one motor per device, easy now on one device.
-- Fix (proposed): track one request per motor (small array or queue), or
-  refuse a new timer while Schedule_IsWaiting().
-
-### KI-32: A lost link was only a 6 s notice; status was off by default
-
-- Type: feature request (2026-11-28).
-- Fixed: 2026-11-28, commit "feat: lost link on the alarm screen, auto status 15 s (KI-32)";
-  slave defaults in lora_device "feat: auto status 15 s by default".
-- Before: a failed probe beeped three times and showed "NO STATUS" for 6 s
-  (ScrnDcs_ShowConnectionError); new pairings had auto status 0, so the
-  remote learned changes only from its own probes.
-- How: Alarm_ReportLinkLost() queues a device-level entry (module
-  ALARM_MODULE_LINK) on the KI-17 alarm screen: `D2. <device name>`, "No link",
-  "Since:" remote time, continuous buzzer, CENTER acknowledges, editors and
-  pairing are not replaced, a hidden device raises nothing. A link that
-  returns first marks the entry "LINK BACK" and stops the buzzer. After OK,
-  device control shows "!Error" in the RSSI box, as before, until a status
-  arrives; any packet from a lost device asks for its status at once.
-- Defaults: auto status 15 s for a new pairing and for invalid link
-  settings (LINK_DEFAULT_AUTO_STATUS_SECONDS, slave AUTO_STATUS_DEFAULT_SECONDS
-  also at boot without a record and for records older than the field);
-  link timeout 45 s for invalid settings (three statuses). Stored settings
-  are not changed; existing pairings keep their values.
-- USB: ALARM shows LINK_LOST/LINK_BACK, SCREEN reports ALARM, DIAG shows
-  RESET=<RCC_CSR flags of this boot> (see KI-31).
-- Tested in test_alarm, test_link_monitor, test_ui_consistency, test_pairing;
-  bench: slave in configuration mode -> alarm screen after the probes, OK ->
-  CONTROL with "!Error", slave back -> link and status restored.
 
 ### KI-3: Firmware upgrade wipes all pairings and settings
 
