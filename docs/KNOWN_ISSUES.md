@@ -22,20 +22,6 @@ issues under "Open" with the same fields.
   CFG3 (the ARM tests in tools/test_config_load.py cover one interrupted save).
 - Fix: run it on a Linux machine or in WSL with a distribution installed.
 
-### KI-18: Motor slots are not checked against the factory module count on load
-
-- Where: `Application/Library/config_store.c:370-389` (sanitizeMotors),
-  `Config_ModuleCount()`.
-- Problem: sanitizeMotors frees only slots with `module >= MAXIMUM_MODULE`,
-  not `>= factoryInfo.moduleCount`, and recreates only module 0 of a device.
-  A device reporting more than 6 modules is silently limited to 6.
-- Effect: a corrupted or old slot can show a motor that does not exist (e.g.
-  M14 on a 2-motor device); a lost slot of module 1..n-1 removes that motor
-  without notice; pairing shows "Modules 08" but only 6 can be used.
-- Fix (proposed): free slots with `module >= Config_ModuleCount(moduleCount)`
-  and recreate the missing ones in sanitizeMotors; tell the user at pairing
-  when a device has more motors than MAXIMUM_MODULE.
-
 ### KI-24: Only one remote per network
 
 - Type: feature request (2026-11-27). Design: docs/MULTI_REMOTE.md.
@@ -118,22 +104,29 @@ fbf5aae. Airtime below: BW 125 kHz, CR 4/5, preamble 10, explicit header.
   attempts when other devices are also silent, or probe the next device while
   waiting for a reply.
 
-### KI-33: After pairing the slave stays in configuration mode until CONFIRM
-
-- Found: 2026-11-28 on the bench (KI-27 test).
-- Where: lora_device `Core/Src/main.c` (only a long CONFIRM press or a reboot
-  sets SYSSTATE_RUNNING), `Library/commandHandlers.c` handleConfigConnection.
-- Problem: CMD_CONFIG_CONNECTION stores the new address, but the slave keeps
-  listening on the configuration network until someone holds CONFIRM on it
-  (or it restarts). The remote shows "Connected!" meanwhile.
-- Effect: after re-pairing (also after CMD_UNPAIR) the device sends no status
-  and the remote reports a lost link after LOST seconds unless the user goes
-  to the slave. On the bench a SWD reset brought it up with the new address
-  and status every 15 s.
-- Fix (proposed): switch to RUNNING with the new address shortly (e.g. 500 ms)
-  after a successful CONFIG_CONNECTION reply, as CMD_UNPAIR does the other way.
-
 ## Fixed
+
+### KI-18: Motor slots are not checked against the factory module count on load
+
+- Fixed: 2026-11-28, commit "fix: motor slots follow the factory module count (KI-18)".
+- How: on load sanitizeMotors() frees slots of modules the device does not
+  have (module >= Config_ModuleCount(moduleCount)) and gives every missing
+  motor of a paired device a slot with the defaults, not only module 0. A
+  device with more than MAXIMUM_MODULE motors shows e.g. '8 (max 6)' when
+  paired.
+- Tested in test_config_load (stale M5 freed, lost M2 recreated; 8 modules
+  capped at 6); bench config and pairing unchanged after the update.
+- Where: `Application/Library/config_store.c:370-389` (sanitizeMotors),
+  `Config_ModuleCount()`.
+- Problem: sanitizeMotors frees only slots with `module >= MAXIMUM_MODULE`,
+  not `>= factoryInfo.moduleCount`, and recreates only module 0 of a device.
+  A device reporting more than 6 modules is silently limited to 6.
+- Effect: a corrupted or old slot can show a motor that does not exist (e.g.
+  M14 on a 2-motor device); a lost slot of module 1..n-1 removes that motor
+  without notice; pairing shows "Modules 08" but only 6 can be used.
+- Fix (proposed): free slots with `module >= Config_ModuleCount(moduleCount)`
+  and recreate the missing ones in sanitizeMotors; tell the user at pairing
+  when a device has more motors than MAXIMUM_MODULE.
 
 ### KI-20: Auto status is a device setting but appears in each motor's settings
 
@@ -599,6 +592,23 @@ Hidden],
   Covered by tools/test_status_protocol.py.
 
 ## Closed (not fixed)
+
+### KI-33: After pairing the slave stays in configuration mode until CONFIRM
+
+- Closed: 2026-11-28, won't fix (owner decision). Pairing keeps the
+  confirmation on the slave: hold CONFIRM (or restart it) after "Connected!".
+- Found: 2026-11-28 on the bench (KI-27 test).
+- Where: lora_device `Core/Src/main.c` (only a long CONFIRM press or a reboot
+  sets SYSSTATE_RUNNING), `Library/commandHandlers.c` handleConfigConnection.
+- Problem: CMD_CONFIG_CONNECTION stores the new address, but the slave keeps
+  listening on the configuration network until someone holds CONFIRM on it
+  (or it restarts). The remote shows "Connected!" meanwhile.
+- Effect: after re-pairing (also after CMD_UNPAIR) the device sends no status
+  and the remote reports a lost link after LOST seconds unless the user goes
+  to the slave. On the bench a SWD reset brought it up with the new address
+  and status every 15 s.
+- Fix (proposed): switch to RUNNING with the new address shortly (e.g. 500 ms)
+  after a successful CONFIG_CONNECTION reply, as CMD_UNPAIR does the other way.
 
 ### KI-31: Remote restarted once during an alarm (cause unknown)
 

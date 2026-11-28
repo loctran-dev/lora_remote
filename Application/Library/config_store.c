@@ -371,9 +371,10 @@ static void sanitize(void)
 }
 
 /*
- * Keep the pool consistent: release slots of unknown or deleted devices, bad
- * module numbers and duplicates; normalise flags and names; give a paired
- * device without a slot for module 0 one with the defaults if the pool allows.
+ * Keep the pool consistent: release slots of unknown or deleted devices, of
+ * modules the device does not have and duplicates; normalise flags and names;
+ * give every missing motor of a paired device a slot with the defaults if the
+ * pool allows.
  */
 static void sanitizeMotors(void)
 {
@@ -385,8 +386,10 @@ static void sanitizeMotors(void)
         {
             continue;
         }
+        /* A module the device does not have (KI-18), e.g. M4 of a 2-motor device, is freed too. */
         if (motor->device >= MAXIMUM_DEVICE || storageData.devices[motor->device].deleted ||
-            motor->module >= MAXIMUM_MODULE || Config_Motor(motor->device, motor->module) != motor)
+            motor->module >= Config_ModuleCount(storageData.devices[motor->device].factoryInfo.moduleCount) ||
+            Config_Motor(motor->device, motor->module) != motor)
         {
             freeMotorSlot(motor);
             continue;
@@ -399,11 +402,17 @@ static void sanitizeMotors(void)
             strcpy(motor->name, "Default");
         }
     }
+    /* Every motor of a paired device gets a slot again if one was lost (KI-18), as far as the pool allows. */
     for (uint8_t id = 0; id < MAXIMUM_DEVICE; id++)
     {
-        if (!storageData.devices[id].deleted && Config_Motor(id, 0) == NULL)
+        uint8_t count = Config_ModuleCount(storageData.devices[id].factoryInfo.moduleCount);
+
+        for (uint8_t module = 0; module < count && !storageData.devices[id].deleted; module++)
         {
-            takeMotorSlot(id, 0);
+            if (Config_Motor(id, module) == NULL)
+            {
+                takeMotorSlot(id, module);
+            }
         }
     }
 }

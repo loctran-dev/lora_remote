@@ -234,7 +234,15 @@ static void createDeviceInfo(uint8_t withLoraId)
 
     snprintf(snText, sizeof(snText), "0x%08lX", (unsigned long)systemInfo.foundDevice.serial);
     sprintf(typeText, "%c", systemInfo.foundDevice.typeChar);
-    sprintf(moduleCountText, "%02d", systemInfo.foundDevice.moduleCount);
+    /* More motors than the remote handles: say how many can be used (KI-18). */
+    if (systemInfo.foundDevice.moduleCount > MAXIMUM_MODULE)
+    {
+        sprintf(moduleCountText, "%u (max %u)", systemInfo.foundDevice.moduleCount, MAXIMUM_MODULE);
+    }
+    else
+    {
+        sprintf(moduleCountText, "%02d", systemInfo.foundDevice.moduleCount);
+    }
     createInfoRow(0, "SN", snText);
     createInfoRow(1, "Type", typeText);
     createInfoRow(2, "Modules", moduleCountText);

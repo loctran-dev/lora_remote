@@ -4,7 +4,7 @@ import struct
 import unittest
 
 import test_visibility as h
-from test_visibility import (CFG_DELETE, DEVICE_NAMES, MOT_DEVICE, MOT_LOCK, MOT_MODULE, MOT_NAME, MOTOR_FREE,
+from test_visibility import (CFG_DELETE, CFG_MODULES, DEVICE_NAMES, MOT_DEVICE, MOT_LOCK, MOT_MODULE, MOT_NAME, MOTOR_FREE,
                              MOTOR_SLOTS, NAMELESS_SIZE, STORAGE_SIZE)
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_PC, UC_ARM_REG_LR
@@ -117,6 +117,7 @@ class ConfigLoadTests(h.FirmwareHarness):
     def test_cfg3_without_device_names_keeps_its_pairings(self):
         self.fw("Config_Load")
         self.put(self.cfg(3, CFG_DELETE), 0)
+        self.put(self.cfg(3, CFG_MODULES), 2)                           # a 2-motor device (KI-18 checks it)
         self.fw("Config_AllocateMotors", 3, 2)
         self.put(self.storage, 9)                                       # net 9
         payload = self.stored(0, NAMELESS_SIZE)                         # what the old firmware saved
@@ -145,6 +146,29 @@ class ConfigLoadTests(h.FirmwareHarness):
         self.name_device(1, "Old name")
         self.assertEqual(self.fw("Config_AllocateMotors", 1, 1) & 0xFF, 1)
         self.assertEqual(self.device_name(1), "Default")
+
+    def test_slots_follow_the_factory_module_count_on_load(self):
+        # KI-18: a 2-motor device with a stale M5 slot and a lost M2 slot.
+        self.fw("Config_Load")
+        self.put(self.cfg(2, CFG_DELETE), 0)
+        self.put(self.cfg(2, CFG_MODULES), 2)
+        for slot, module in [(0, 0), (1, 4)]:
+            self.put(self.mot(slot, MOT_DEVICE), 2)
+            self.put(self.mot(slot, MOT_MODULE), module)
+        self.assertEqual(self.fw("Config_Save"), 0)
+        self.reboot()
+        self.assertEqual(sorted(self.motors(2)), [0, 1])                # M5 freed, M2 recreated
+        self.assertEqual(self.motors(2)[0], 0)                          # M1 kept its slot
+        new = self.motors(2)[1]
+        self.assertEqual(bytes(self.cpu.mem_read(self.mot(new, MOT_NAME), 8)), b"Default\0")
+
+    def test_more_modules_than_supported_are_capped(self):
+        self.fw("Config_Load")
+        self.put(self.cfg(3, CFG_DELETE), 0)
+        self.put(self.cfg(3, CFG_MODULES), 8)                           # device reports 8, remote handles 6
+        self.assertEqual(self.fw("Config_Save"), 0)
+        self.reboot()
+        self.assertEqual(sorted(self.motors(3)), list(range(6)))
 
     def test_interrupted_save_keeps_the_previous_slot(self):
         self.fw("Config_Load")                                          # defaults -> A
